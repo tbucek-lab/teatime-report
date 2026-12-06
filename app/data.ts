@@ -30,7 +30,12 @@ export type Post = {
   card?: { title: string; items: string[] };
   // A proposed AI-label design, shown in place of the photo. Each option is
   // a component in feed.tsx (see LabelDesign).
-  labelDesign?: { option: "corner-badge" | "filter-toggle"; headline: string };
+  labelDesign?: {
+    option: "corner-badge" | "filter-toggle" | "info-badge";
+    headline: string;
+    // For "info-badge": what the popup says when the label is clicked.
+    details?: { title: string; body: string };
+  };
   likes: number;
   caption: string;
   comments: Comment[];
@@ -100,6 +105,14 @@ const POST_INPUTS: PostInput[] = [
   {
     id: "rooftop",
     avatar: "/avatars/rooftop.jpg",
+    labelDesign: {
+      option: "info-badge",
+      headline: "AI label has more information",
+      details: {
+        title: "How Was AI Used?",
+        body: "This popup will contain specifics of how the image was altered with AI.",
+      },
+    },
     postedAgo: "2d",
     image: {
       src: "/posts/rooftop-v2.jpg",

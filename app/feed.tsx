@@ -3,6 +3,7 @@
 import Image from "next/image";
 import {
   useEffect,
+  useId,
   useRef,
   useState,
   type FormEvent,
@@ -745,7 +746,149 @@ function LabelDesign({ design }: { design: NonNullable<Post["labelDesign"]> }) {
       return <CornerBadgeDesign headline={design.headline} />;
     case "filter-toggle":
       return <FilterToggleDesign headline={design.headline} />;
+    case "info-badge":
+      return (
+        <InfoBadgeDesign headline={design.headline} details={design.details} />
+      );
   }
+}
+
+// Option: the corner badge from "corner-badge", but clickable. It adds a
+// chevron, a "Click here" hint points at it, and clicking
+// opens a small popup explaining how AI was used. The popup closes with its
+// X, a click anywhere else, or Escape.
+function InfoBadgeDesign({
+  headline,
+  details,
+}: {
+  headline: string;
+  details?: { title: string; body: string };
+}) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (e: PointerEvent) => {
+      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <div
+      className="relative flex aspect-[4/5] w-full items-center justify-center px-8"
+      style={{ background: DESIGN_BG }}
+    >
+      <p className="text-center text-[28px] font-bold leading-tight tracking-[-0.01em] text-white">
+        {headline}
+      </p>
+
+      {/* "Click here" hint, pointing up at the badge */}
+      {!open && (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute right-[92px] top-[70px] flex items-end gap-1 text-white"
+        >
+          <span className="mb-0.5 -rotate-6 text-[17px] font-semibold italic">
+            Click here
+          </span>
+          <svg
+            viewBox="0 0 40 40"
+            className="h-10 w-10"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2.2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M4 34C18 34 28 26 32 8" />
+            <path d="M25 13l7-6 3 9" />
+          </svg>
+        </div>
+      )}
+
+      <div
+        ref={wrapRef}
+        className="absolute right-4 top-4 flex flex-col items-end"
+      >
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          onClick={() => setOpen((v) => !v)}
+          onDoubleClick={(e) => e.stopPropagation()}
+          className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-white py-1.5 pl-1.5 pr-3 text-[15px] font-semibold text-[#0a1a4a] shadow-[0_6px_20px_-6px_rgba(0,0,0,0.5)] transition-transform hover:scale-[1.03] active:scale-[0.97]"
+        >
+          <AiBadgeIcon />
+          Made with AI
+          <svg
+            viewBox="0 0 12 12"
+            aria-hidden
+            className={`h-3 w-3 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.8}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M2.5 4.5 6 8l3.5-3.5" />
+          </svg>
+        </button>
+
+        {open && details && (
+          <div
+            role="dialog"
+            aria-labelledby={titleId}
+            onDoubleClick={(e) => e.stopPropagation()}
+            className="relative mt-3 w-64 rounded-2xl bg-white p-4 text-left text-[#0a1a4a] shadow-[0_12px_32px_-8px_rgba(0,0,0,0.55)] animate-ai-popup-in motion-reduce:animate-none"
+          >
+            {/* Caret pointing up at the badge */}
+            <span
+              aria-hidden
+              className="absolute -top-1.5 right-8 h-3 w-3 rotate-45 bg-white"
+            />
+            <button
+              type="button"
+              aria-label="Close"
+              onClick={() => setOpen(false)}
+              className="absolute right-2.5 top-2.5 flex h-6 w-6 items-center justify-center rounded-full text-[#0a1a4a]/60 hover:bg-[#0a1a4a]/5 hover:text-[#0a1a4a]"
+            >
+              <svg
+                viewBox="0 0 12 12"
+                aria-hidden
+                className="h-3 w-3"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.8}
+                strokeLinecap="round"
+              >
+                <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" />
+              </svg>
+            </button>
+            <h3
+              id={titleId}
+              className="mb-1.5 pr-6 text-[17px] font-bold leading-snug"
+            >
+              {details.title}
+            </h3>
+            <p className="text-sm leading-snug text-[#0a1a4a]/80">
+              {details.body}
+            </p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
 
 // Background shared by the label designs: deep blue, lighter at the top.
@@ -1166,11 +1309,7 @@ function SaveIcon() {
 }
 
 // Sized for the 12px subtitle line, so it skips the 24px Svg wrapper.
-function SparkleIcon({
-  className = "h-3 w-3 shrink-0",
-}: {
-  className?: string;
-}) {
+function SparkleIcon() {
   return (
     <svg
       viewBox="0 0 24 24"
