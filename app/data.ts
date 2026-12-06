@@ -30,7 +30,7 @@ export type Post = {
   card?: { title: string; items: string[] };
   // A proposed AI-label design, shown in place of the photo. Each option is
   // a component in feed.tsx (see LabelDesign).
-  labelDesign?: { option: "corner-badge"; headline: string };
+  labelDesign?: { option: "corner-badge" | "filter-toggle"; headline: string };
   likes: number;
   caption: string;
   comments: Comment[];
@@ -83,6 +83,10 @@ const POST_INPUTS: PostInput[] = [
   {
     id: "wedding",
     avatar: "/avatars/wedding.jpg",
+    labelDesign: {
+      option: "filter-toggle",
+      headline: "Filter out AI content?",
+    },
     postedAgo: "2d",
     image: {
       src: "/posts/wedding.jpg",

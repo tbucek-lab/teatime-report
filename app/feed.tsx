@@ -743,7 +743,60 @@ function LabelDesign({ design }: { design: NonNullable<Post["labelDesign"]> }) {
   switch (design.option) {
     case "corner-badge":
       return <CornerBadgeDesign headline={design.headline} />;
+    case "filter-toggle":
+      return <FilterToggleDesign headline={design.headline} />;
   }
+}
+
+// Background shared by the label designs: deep blue, lighter at the top.
+const DESIGN_BG =
+  "linear-gradient(180deg, #2b4fa3 0%, #142c6e 45%, #0a1a4a 100%)";
+
+// Option: a question above a big switch. A cursor moves in and clicks it,
+// the switch turns on, the cursor leaves, then the switch resets. All parts
+// share one 5s loop (see the ai-filter-* animations in globals.css).
+function FilterToggleDesign({ headline }: { headline: string }) {
+  return (
+    <div
+      className="flex aspect-[4/5] w-full flex-col items-center justify-center gap-8 px-8"
+      style={{ background: DESIGN_BG }}
+    >
+      <p className="text-center text-[28px] font-bold leading-tight tracking-[-0.01em] text-white">
+        {headline}
+      </p>
+      <div
+        className="relative"
+        role="img"
+        aria-label="A switch being turned on"
+      >
+        {/* Track */}
+        <div className="h-12 w-[84px] rounded-full bg-white/25 p-1 animate-ai-filter-track motion-reduce:animate-none">
+          {/* Knob */}
+          <div className="h-10 w-10 rounded-full bg-white shadow-[0_2px_6px_rgba(0,0,0,0.3)] animate-ai-filter-knob motion-reduce:animate-none" />
+        </div>
+        {/* Click ripple, centered on the switch */}
+        <span
+          aria-hidden
+          className="pointer-events-none absolute left-1/2 top-1/2 -ml-6 -mt-6 h-12 w-12 rounded-full border-2 border-white opacity-0 animate-ai-filter-ripple motion-reduce:hidden"
+        />
+        {/* Arrow cursor, its tip on the switch's center. Drawn larger than
+            a real cursor so it isn't mistaken for one. */}
+        <svg
+          viewBox="0 0 24 24"
+          aria-hidden
+          className="pointer-events-none absolute left-1/2 top-1/2 h-12 w-12 origin-top-left opacity-0 drop-shadow-[0_3px_6px_rgba(0,0,0,0.45)] animate-ai-filter-cursor motion-reduce:hidden"
+        >
+          <path
+            d="M2 1.5v18.2l5-4.6 3.3 7.4 3.4-1.5-3.3-7.3H17L2 1.5Z"
+            fill="white"
+            stroke="#0a1a4a"
+            strokeWidth={1.4}
+            strokeLinejoin="round"
+          />
+        </svg>
+      </div>
+    </div>
+  );
 }
 
 // Option: a large "Made with AI" badge in the top-right corner. The badge
@@ -753,10 +806,7 @@ function CornerBadgeDesign({ headline }: { headline: string }) {
   return (
     <div
       className="relative flex aspect-[4/5] w-full items-center justify-center px-8"
-      style={{
-        background:
-          "linear-gradient(180deg, #2b4fa3 0%, #142c6e 45%, #0a1a4a 100%)",
-      }}
+      style={{ background: DESIGN_BG }}
     >
       <span className="absolute right-4 top-4 inline-flex items-center gap-2.5 rounded-full bg-white py-1.5 pl-1.5 pr-4 text-[15px] font-semibold text-[#0a1a4a] shadow-[0_6px_20px_-6px_rgba(0,0,0,0.5)]">
         <AiBadgeIcon />

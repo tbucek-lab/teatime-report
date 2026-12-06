@@ -42,6 +42,10 @@ body {
   --animate-like-bump: like-bump 0.35s ease-out;
   --animate-ai-star: ai-star 4s ease-in-out infinite;
   --animate-ai-twinkle: ai-twinkle 2.2s ease-in-out infinite;
+  --animate-ai-filter-cursor: ai-filter-cursor 5s ease-in-out infinite;
+  --animate-ai-filter-ripple: ai-filter-ripple 5s ease-out infinite;
+  --animate-ai-filter-knob: ai-filter-knob 5s ease-in-out infinite;
+  --animate-ai-filter-track: ai-filter-track 5s ease-in-out infinite;
 
   @keyframes heart-pop {
     0% { opacity: 0; transform: scale(0.2); }
@@ -63,6 +67,36 @@ body {
     40% { opacity: 0.1; transform: scale(0.3); }
     65% { opacity: 1; transform: scale(1.3); }
     80% { transform: scale(1); }
+  }
+
+  /* "Filter out AI content?" switch. One 5s loop: the cursor arrives
+     (0-25%), clicks at 28-32%, the switch turns on at 32-36%, the cursor
+     leaves (55-68%), and the switch resets at 88-94%. */
+  @keyframes ai-filter-cursor {
+    0% { opacity: 0; transform: translate(70px, 80px) scale(1); }
+    10% { opacity: 1; }
+    25% { transform: translate(0, 0) scale(1); }
+    29% { transform: translate(0, 0) scale(0.8); }
+    33%, 55% { opacity: 1; transform: translate(0, 0) scale(1); }
+    68%, 100% { opacity: 0; transform: translate(70px, 80px) scale(1); }
+  }
+
+  @keyframes ai-filter-ripple {
+    0%, 29% { opacity: 0; transform: scale(0.3); }
+    31% { opacity: 0.8; transform: scale(0.5); }
+    48%, 100% { opacity: 0; transform: scale(2); }
+  }
+
+  @keyframes ai-filter-knob {
+    0%, 31% { transform: translateX(0); }
+    36%, 88% { transform: translateX(36px); }
+    94%, 100% { transform: translateX(0); }
+  }
+
+  @keyframes ai-filter-track {
+    0%, 31% { background-color: rgb(255 255 255 / 0.25); }
+    36%, 88% { background-color: #34c759; }
+    94%, 100% { background-color: rgb(255 255 255 / 0.25); }
   }
 
   @keyframes like-bump {
