@@ -769,11 +769,80 @@ function LabelDesign({ design }: { design: NonNullable<Post["labelDesign"]> }) {
       return <FilterToggleDesign headline={design.headline} />;
     case "share-reminder":
       return <HeadlineDesign headline={design.headline} />;
+    case "blur-gate":
+      return (
+        <BlurGateDesign
+          headline={design.headline}
+          statement={
+            design.details?.title ?? "This content was created with AI"
+          }
+        />
+      );
     case "info-badge":
       return (
         <InfoBadgeDesign headline={design.headline} details={design.details} />
       );
   }
+}
+
+// Option: for high-stakes content. The post starts blurred behind a
+// statement and a "View Anyway" button. Clicking it clears the blur and
+// shows the post with the corner badge from "corner-badge", which stays.
+// Scrolling the post out of view blurs it again.
+function BlurGateDesign({
+  headline,
+  statement,
+}: {
+  headline: string;
+  statement: string;
+}) {
+  const [revealed, setRevealed] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  // Blur again once the post is fully scrolled out of view, so it is
+  // blurred whenever someone comes back to it.
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el || !revealed) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) setRevealed(false);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [revealed]);
+
+  return (
+    <div ref={rootRef} className="relative overflow-hidden">
+      <div
+        aria-hidden={!revealed}
+        className={`transition-[filter,transform] duration-500 ease-out motion-reduce:transition-none ${
+          revealed ? "" : "scale-110 blur-2xl"
+        }`}
+      >
+        <CornerBadgeDesign headline={headline} />
+      </div>
+
+      <div
+        className={`absolute inset-0 flex flex-col items-center justify-center gap-5 bg-black/35 px-8 text-center text-white transition-opacity duration-500 motion-reduce:transition-none ${
+          revealed ? "pointer-events-none opacity-0" : "opacity-100"
+        }`}
+        onDoubleClick={(e) => e.stopPropagation()}
+      >
+        <AiBadgeIcon size="lg" />
+        <p className="text-[26px] font-bold leading-tight tracking-[-0.01em]">
+          {statement}
+        </p>
+        <button
+          type="button"
+          tabIndex={revealed ? -1 : 0}
+          onClick={() => setRevealed(true)}
+          className="rounded-full border-2 border-white px-6 py-2.5 text-[15px] font-semibold text-white transition-colors hover:bg-white hover:text-[#0a1a4a]"
+        >
+          View Anyway
+        </button>
+      </div>
+    </div>
+  );
 }
 
 // Option: just the headline. Used with a post's shareConfirm, where the
@@ -1082,13 +1151,16 @@ function CornerBadgeDesign({ headline }: { headline: string }) {
 }
 
 // Three stars: the big one gently swells, the two small ones twinkle in turn.
-function AiBadgeIcon() {
+function AiBadgeIcon({ size = "md" }: { size?: "md" | "lg" }) {
+  const large = size === "lg";
   return (
-    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-[#2b4fa3] ring-1 ring-[#2b4fa3]/20">
+    <span
+      className={`flex shrink-0 items-center justify-center rounded-full bg-white text-[#2b4fa3] ring-[#2b4fa3]/20 ${large ? "h-12 w-12 ring-2" : "h-8 w-8 ring-1"}`}
+    >
       <svg
         viewBox="0 0 24 24"
         fill="currentColor"
-        className="h-5 w-5 overflow-visible"
+        className={`overflow-visible ${large ? "h-7 w-7" : "h-5 w-5"}`}
         aria-hidden
       >
         <path

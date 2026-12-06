@@ -31,9 +31,15 @@ export type Post = {
   // A proposed AI-label design, shown in place of the photo. Each option is
   // a component in feed.tsx (see LabelDesign).
   labelDesign?: {
-    option: "corner-badge" | "filter-toggle" | "info-badge" | "share-reminder";
+    option:
+      | "corner-badge"
+      | "filter-toggle"
+      | "info-badge"
+      | "share-reminder"
+      | "blur-gate";
     headline: string;
     // For "info-badge": what the popup says when the label is clicked.
+    // For "blur-gate": title is the statement shown over the blur.
     details?: { title: string; body: string };
   };
   likes: number;
@@ -150,6 +156,14 @@ const POST_INPUTS: PostInput[] = [
   {
     id: "floating-island",
     avatar: "/avatars/floating-island.jpg",
+    labelDesign: {
+      option: "blur-gate",
+      headline: "A more prominent label on high stakes content.",
+      details: {
+        title: "This content was created with AI",
+        body: "",
+      },
+    },
     postedAgo: "3d",
     image: {
       src: "/posts/floating-island-v2.jpg",
