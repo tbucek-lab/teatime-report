@@ -79,6 +79,22 @@ export function Presentation() {
     return el.dataset.postId ?? POSTS[index]?.id;
   }, []);
 
+  // For a post that is scrolled through in steps (see StepsScroller in the
+  // feed): the scroll range it sticks for and how many steps it has.
+  const stepsRange = useCallback(
+    (article: HTMLElement) => {
+      const f = frame();
+      const wrap = article.closest<HTMLElement>("[data-steps]");
+      const sticky = wrap?.querySelector<HTMLElement>("[data-steps-sticky]");
+      if (!f || !wrap || !sticky) return null;
+      const start = wrap.getBoundingClientRect().top + f.win.scrollY - TOP_BAR;
+      const maxScroll = f.doc.documentElement.scrollHeight - f.win.innerHeight;
+      const end = Math.max(start, Math.min(start + wrap.offsetHeight - sticky.offsetHeight, maxScroll));
+      return { start, end, steps: Number(wrap.dataset.steps) || 1 };
+    },
+    [frame],
+  );
+
   const scrollFeedTo = useCallback(
     (section: Section) => {
       const f = frame();
@@ -90,14 +106,23 @@ export function Presentation() {
           (el, i) => postIdOf(el, i) === section.posts![0],
         );
         if (!target) return;
-        top = target.getBoundingClientRect().top + f.win.scrollY - TOP_BAR - 4;
+        const range = stepsRange(target);
+        if (range) {
+          // The k-th section on this post scrolls to the k-th step
+          const shared = SECTIONS.filter((x) => x.posts?.includes(section.posts![0]));
+          const k = Math.max(0, shared.indexOf(section));
+          const frac = range.steps > 1 ? Math.min(1, k / (range.steps - 1)) : 0;
+          top = range.start + frac * (range.end - range.start);
+        } else {
+          top = target.getBoundingClientRect().top + f.win.scrollY - TOP_BAR - 4;
+        }
       }
       // Already there (e.g. moving between next steps on the same post)
       if (Math.abs(f.win.scrollY - top) < 2) return;
       feedGuard.start();
       f.win.scrollTo({ top, behavior: "smooth" });
     },
-    [frame, articles, postIdOf, feedGuard],
+    [frame, articles, postIdOf, stepsRange, feedGuard],
   );
 
   /* ---------------------------- panel helpers --------------------------- */
@@ -215,22 +240,32 @@ export function Presentation() {
     } else {
       // The post whose box covers the middle of the screen (or is nearest to it)
       const mid = TOP_BAR + (f.win.innerHeight - TOP_BAR) / 2;
-      let best: { id: string; dist: number } | null = null;
+      let best: { id: string; el: HTMLElement; dist: number } | null = null;
       articles(f.doc).forEach((el, i) => {
         const r = el.getBoundingClientRect();
         const dist = r.top <= mid && r.bottom >= mid ? 0 : Math.min(Math.abs(r.top - mid), Math.abs(r.bottom - mid));
         const id = postIdOf(el, i);
-        if (id && (!best || dist < best.dist)) best = { id, dist };
+        if (id && (!best || dist < best.dist)) best = { id, el, dist };
       });
-      const found = best as { id: string; dist: number } | null;
+      const found = best as { id: string; el: HTMLElement; dist: number } | null;
       if (!found) return;
-      // Stay put if the current section already covers this post, so the
-      // next steps don't jump back to step 1 while their post is on screen.
-      const current = byId.get(currentRef.current);
-      target = current?.posts?.includes(found.id) ? current : sectionForPost(found.id);
+      const shared = SECTIONS.filter((x) => x.posts?.includes(found.id));
+      const range = stepsRange(found.el);
+      if (range && shared.length > 1) {
+        // A post scrolled through in steps: how far through it picks the section
+        const span = range.end - range.start;
+        const frac = span > 0 ? (f.win.scrollY - range.start) / span : 0;
+        // Equal share of the scroll for each step
+        const k = Math.min(range.steps - 1, Math.floor(Math.max(0, frac) * range.steps));
+        target = shared[Math.min(k, shared.length - 1)];
+      } else {
+        // Stay put if the current section already covers this post
+        const current = byId.get(currentRef.current);
+        target = current?.posts?.includes(found.id) ? current : sectionForPost(found.id);
+      }
     }
     if (target && target.id !== currentRef.current) goTo(target.id, "feed");
-  }, [frame, articles, postIdOf, goTo]);
+  }, [frame, articles, postIdOf, stepsRange, goTo]);
 
   /* ------------------------------ keyboard ------------------------------ */
 

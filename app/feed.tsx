@@ -32,9 +32,15 @@ export function Feed() {
           <main className="w-full max-w-[470px]">
             <Stories />
             <div className="mt-4 flex flex-col">
-              {POSTS.map((post, i) => (
-                <PostCard key={post.id} post={post} eager={i === 0} />
-              ))}
+              {POSTS.map((post, i) =>
+                post.card ? (
+                  <StepsScroller key={post.id} steps={post.card.items.length}>
+                    <PostCard post={post} />
+                  </StepsScroller>
+                ) : (
+                  <PostCard key={post.id} post={post} eager={i === 0} />
+                ),
+              )}
             </div>
           </main>
           <Suggestions />
@@ -687,6 +693,23 @@ function CommentLikeButton({
         <path d={HEART_PATH} />
       </svg>
     </button>
+  );
+}
+
+/* ------------------------------ Steps scroller ----------------------------- */
+
+// Lets one post be scrolled through in steps: the post sticks under the top
+// bar while an empty spacer scrolls past, half a screen per extra step. The
+// presentation reads how far through the spacer the feed is (via
+// data-steps) to pick the step.
+function StepsScroller({ steps, children }: { steps: number; children: ReactNode }) {
+  return (
+    <div data-steps={steps}>
+      <div data-steps-sticky className="sticky top-14 md:top-0">
+        {children}
+      </div>
+      <div aria-hidden style={{ height: `${(steps - 1) * 50}dvh` }} />
+    </div>
   );
 }
 
