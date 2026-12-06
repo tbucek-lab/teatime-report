@@ -10,8 +10,8 @@
 //
 // `posts` uses the post ids from data.ts, and sections should stay in the same
 // order as the posts in the feed so Prev/Next walks down the feed.
-// Feed order: sports-game, dog, wedding, rooftop, udon, flying-fish, iceland,
-// floating-island, restaurant.
+// Feed order: sports-game, wedding, rooftop, flying-fish, floating-island.
+// One post per "label" section.
 
 export type Block = {
   title: string;
@@ -67,7 +67,7 @@ export const SECTIONS: Section[] = [
     tag: "Insight 1 · Visibility",
     title: "Most people never see the AI label.",
     lede: "People rarely stop to verify posts, so a label simply being present does little. AI context has to be noticeable during everyday scrolling.",
-    posts: ["sports-game", "dog"],
+    posts: ["sports-game"],
     blocks: [
       {
         title: "What we saw",
@@ -114,7 +114,7 @@ export const SECTIONS: Section[] = [
     tag: "Insight 3 · Specificity",
     title: "“AI” doesn't say how AI was used.",
     lede: "A generic label leaves users unsure how far to trust a post. Fully generated and lightly edited are very different things.",
-    posts: ["rooftop", "udon"],
+    posts: ["rooftop"],
     blocks: [
       {
         title: "What we saw",
@@ -138,7 +138,7 @@ export const SECTIONS: Section[] = [
     tag: "Insight 4 · Sharing",
     title: "Sharing something fake feels like vouching for it.",
     lede: "Likes and shares are public, so people worry about how engaging with AI content makes them look.",
-    posts: ["flying-fish", "iceland"],
+    posts: ["flying-fish"],
     blocks: [
       {
         title: "What we saw",
@@ -162,7 +162,7 @@ export const SECTIONS: Section[] = [
     tag: "Insight 5 · Stakes",
     title: "People don't mind AI. They mind being misled.",
     lede: "AI for fun or entertainment is fine. Being fooled about something real, like news, products or safety, is not.",
-    posts: ["floating-island", "restaurant"],
+    posts: ["floating-island"],
     blocks: [
       {
         title: "What we saw",

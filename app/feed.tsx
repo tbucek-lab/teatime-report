@@ -690,13 +690,21 @@ function CommentLikeButton({
 
 function Stories() {
   return (
-    <div className="flex gap-4 overflow-x-auto px-3 py-3 [scrollbar-width:none] sm:px-0">
-      {STORIES.map((name) => (
-        <div key={name} className="flex w-16 shrink-0 flex-col items-center gap-1">
-          <Avatar size={56} ring />
-          <span className="w-full truncate text-center text-xs">{name}</span>
-        </div>
-      ))}
+    // Five stories that always fit across the row; first and last name
+    // stack on two lines so long names show in full.
+    <div className="flex justify-between gap-1 px-3 py-3 sm:px-0">
+      {STORIES.map(({ name, avatar }) => {
+        const [first, ...rest] = name.split(" ");
+        return (
+          <div key={name} className="flex min-w-0 flex-1 flex-col items-center gap-1">
+            <Avatar size={56} src={avatar} ring />
+            <span className="flex w-full flex-col items-center text-center text-xs leading-4">
+              <span className="whitespace-nowrap">{first}</span>
+              <span className="whitespace-nowrap">{rest.join(" ")}</span>
+            </span>
+          </div>
+        );
+      })}
     </div>
   );
 }
