@@ -66,6 +66,7 @@ function PostCard({ post, eager }: { post: Post; eager?: boolean }) {
     () => new Set(),
   );
   const [commentsOpen, setCommentsOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
 
   const likes = post.likes + (liked ? 1 : 0);
   const commentCount = post.commentCount ?? countComments(comments);
@@ -198,9 +199,22 @@ function PostCard({ post, eager }: { post: Post; eager?: boolean }) {
               )}
             </span>
           )}
-          <IconButton label="Share">
-            <ShareIcon />
-          </IconButton>
+          {post.shareConfirm ? (
+            <span className="relative">
+              <ClickHereDown />
+              <IconButton
+                label="Share"
+                onClick={() => setShareOpen(true)}
+                className="hover:text-muted"
+              >
+                <ShareIcon />
+              </IconButton>
+            </span>
+          ) : (
+            <IconButton label="Share">
+              <ShareIcon />
+            </IconButton>
+          )}
           <IconButton label="Save" className="ml-auto -mr-2">
             <SaveIcon />
           </IconButton>
@@ -242,6 +256,13 @@ function PostCard({ post, eager }: { post: Post; eager?: boolean }) {
           </ul>
         )}
       </div>
+
+      {post.shareConfirm && shareOpen && (
+        <ShareConfirmDialog
+          {...post.shareConfirm}
+          onClose={() => setShareOpen(false)}
+        />
+      )}
 
       <CommentsSheet
         open={COMMENTS_ACTIVE && commentsOpen}
@@ -746,11 +767,109 @@ function LabelDesign({ design }: { design: NonNullable<Post["labelDesign"]> }) {
       return <CornerBadgeDesign headline={design.headline} />;
     case "filter-toggle":
       return <FilterToggleDesign headline={design.headline} />;
+    case "share-reminder":
+      return <HeadlineDesign headline={design.headline} />;
     case "info-badge":
       return (
         <InfoBadgeDesign headline={design.headline} details={design.details} />
       );
   }
+}
+
+// Option: just the headline. Used with a post's shareConfirm, where the
+// share button itself is the design.
+function HeadlineDesign({ headline }: { headline: string }) {
+  return (
+    <div
+      className="flex aspect-[4/5] w-full items-center justify-center px-8"
+      style={{ background: DESIGN_BG }}
+    >
+      <p className="text-center text-[28px] font-bold leading-tight tracking-[-0.01em] text-white">
+        {headline}
+      </p>
+    </div>
+  );
+}
+
+// "Click here" with an arrow curving down to the button below it. Sits
+// just above the share button, over the bottom of the post.
+function ClickHereDown() {
+  return (
+    <span
+      aria-hidden
+      className="pointer-events-none absolute bottom-[calc(100%-4px)] left-1/2 flex items-start gap-1 text-white"
+    >
+      <svg
+        viewBox="0 0 40 40"
+        className="h-10 w-10 shrink-0"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2.2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M36 6C20 6 10 14 6 34" />
+        <path d="M2 26l4 8 7-6" />
+      </svg>
+      <span className="-mt-1 whitespace-nowrap -rotate-6 text-[17px] font-semibold italic">
+        Click here
+      </span>
+    </span>
+  );
+}
+
+// Confirmation before sharing. Covers the feed; clicking outside the card
+// or pressing Escape closes it, as does Continue.
+function ShareConfirmDialog({
+  title,
+  body,
+  onClose,
+}: {
+  title: string;
+  body: string;
+  onClose: () => void;
+}) {
+  const titleId = useId();
+  const continueRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    continueRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <div
+      className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 px-10 animate-ai-popup-in motion-reduce:animate-none"
+      onClick={onClose}
+    >
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-[300px] overflow-hidden rounded-2xl bg-white text-center text-[#0a1a4a] shadow-[0_20px_48px_-12px_rgba(0,0,0,0.6)]"
+      >
+        <div className="px-6 pb-5 pt-6">
+          <h3 id={titleId} className="mb-2 text-lg font-bold leading-snug">
+            {title}
+          </h3>
+          <p className="text-sm leading-snug text-[#0a1a4a]/75">{body}</p>
+        </div>
+        <button
+          ref={continueRef}
+          type="button"
+          onClick={onClose}
+          className="block w-full bg-[#2b4fa3] py-3.5 text-[15px] font-semibold text-white hover:bg-[#244591] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/70"
+        >
+          Continue
+        </button>
+      </div>
+    </div>
+  );
 }
 
 // Option: the corner badge from "corner-badge", but clickable. It adds a

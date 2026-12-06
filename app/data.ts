@@ -31,7 +31,7 @@ export type Post = {
   // A proposed AI-label design, shown in place of the photo. Each option is
   // a component in feed.tsx (see LabelDesign).
   labelDesign?: {
-    option: "corner-badge" | "filter-toggle" | "info-badge";
+    option: "corner-badge" | "filter-toggle" | "info-badge" | "share-reminder";
     headline: string;
     // For "info-badge": what the popup says when the label is clicked.
     details?: { title: string; body: string };
@@ -41,6 +41,9 @@ export type Post = {
   comments: Comment[];
   // Shown in place of the real number of comments.
   commentCount?: number;
+  // Makes the share button work for this post: it opens a confirmation
+  // popup first, and a "Click here" hint points at the button.
+  shareConfirm?: { title: string; body: string };
 };
 
 // Insight posts leave out username, location and caption: they come from
@@ -126,6 +129,14 @@ const POST_INPUTS: PostInput[] = [
   {
     id: "flying-fish",
     avatar: "/avatars/flying-fish.jpg",
+    labelDesign: {
+      option: "share-reminder",
+      headline: "A reminder that AI was used when sharing posts.",
+    },
+    shareConfirm: {
+      title: "Are you sure you want to share?",
+      body: "AI was used to generate this image.",
+    },
     postedAgo: "3d",
     image: {
       src: "/posts/flying-fish.jpg",

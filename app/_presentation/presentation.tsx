@@ -273,8 +273,8 @@ export function Presentation() {
     (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
-      // Leave keys alone while the comments sheet is open in the feed
-      if (frame()?.doc.querySelector("dialog[open]")) return;
+      // Leave keys alone while a sheet or popup is open in the feed
+      if (frame()?.doc.querySelector("dialog[open], [role='dialog'], [role='alertdialog']")) return;
       if (["ArrowDown", "ArrowRight", "PageDown"].includes(e.key)) {
         e.preventDefault();
         step(1);
