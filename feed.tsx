@@ -1,0 +1,1051 @@
+"use client";
+
+import Image from "next/image";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
+import {
+  CURRENT_USER,
+  POSTS,
+  STORIES,
+  SUGGESTIONS,
+  type Comment,
+  type Post,
+} from "./data";
+import { countComments } from "./comments/build";
+
+// Only liking and commenting are wired up. Every other control is
+// visual only for now.
+
+export function Feed() {
+  return (
+    <div className="min-h-full bg-surface text-foreground text-sm">
+      <SideNav />
+      <MobileTopBar />
+
+      <div className="md:pl-[72px] lg:pl-[244px]">
+        <div className="mx-auto flex max-w-[1015px] justify-center gap-16 px-0 pb-16 pt-14 sm:px-4 md:pb-8 md:pt-8">
+          <main className="w-full max-w-[470px]">
+            <Stories />
+            <div className="mt-4 flex flex-col">
+              {POSTS.map((post, i) => (
+                <PostCard key={post.id} post={post} eager={i === 0} />
+              ))}
+            </div>
+          </main>
+          <Suggestions />
+        </div>
+      </div>
+
+      <MobileBottomNav />
+    </div>
+  );
+}
+
+/* ---------------------------------- Post ---------------------------------- */
+
+function PostCard({ post, eager }: { post: Post; eager?: boolean }) {
+  const [liked, setLiked] = useState(false);
+  const [burst, setBurst] = useState(0);
+  const [comments, setComments] = useState<Comment[]>(post.comments);
+  const [likedComments, setLikedComments] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [commentsOpen, setCommentsOpen] = useState(false);
+
+  const likes = post.likes + (liked ? 1 : 0);
+  const commentCount = countComments(comments);
+  const previewComments = comments.slice(0, 2);
+
+  function likeFromMedia() {
+    setLiked(true);
+    setBurst((n) => n + 1);
+  }
+
+  // `threadId` is the top-level comment a reply belongs to. Replies to
+  // replies join the same thread, as on Instagram.
+  function addComment(text: string, threadId?: string) {
+    const comment: Comment = {
+      id: `${post.id}-${Date.now()}`,
+      username: CURRENT_USER,
+      text,
+      postedAgo: "now",
+      likes: 0,
+      replies: [],
+    };
+    setComments((prev) =>
+      threadId
+        ? prev.map((c) =>
+            c.id === threadId ? { ...c, replies: [...c.replies, comment] } : c,
+          )
+        : [...prev, comment],
+    );
+  }
+
+  function toggleCommentLike(id: string) {
+    setLikedComments((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  return (
+    <article className="border-b border-line pb-4 mb-4 sm:mb-5">
+      <header className="flex items-center gap-3 px-3 py-2 sm:px-0">
+        <Avatar size={32} src={post.avatar} ring />
+        <div className="min-w-0 flex-1 leading-tight">
+          <div className="flex items-center gap-1">
+            <span className="font-semibold">{post.username}</span>
+            <span className="text-muted">• {post.postedAgo}</span>
+          </div>
+          <PostSubtitle
+            location={post.location}
+            madeWithAi={post.madeWithAi}
+          />
+        </div>
+        <IconButton label="More options">
+          <MoreIcon />
+        </IconButton>
+      </header>
+
+      <div
+        className="relative w-full select-none overflow-hidden bg-placeholder sm:rounded"
+        onDoubleClick={likeFromMedia}
+      >
+        <Image
+          src={post.image.src}
+          width={post.image.width}
+          height={post.image.height}
+          alt={post.image.alt}
+          sizes="(min-width: 640px) 470px, 100vw"
+          loading={eager ? "eager" : "lazy"}
+          draggable={false}
+          className="block h-auto w-full"
+        />
+        {burst > 0 && (
+          <div
+            key={burst}
+            className="pointer-events-none absolute inset-0 flex items-center justify-center"
+          >
+            <HeartIcon
+              filled
+              className="h-24 w-24 animate-heart-pop text-white drop-shadow-lg"
+            />
+          </div>
+        )}
+      </div>
+
+      <div className="px-3 sm:px-0">
+        <div className="flex items-center pt-2">
+          <IconButton
+            label={liked ? "Unlike" : "Like"}
+            onClick={() => setLiked((v) => !v)}
+            className="-ml-2"
+          >
+            <HeartIcon
+              filled={liked}
+              className={
+                liked ? "animate-like-bump text-[#ff3040]" : "hover:text-muted"
+              }
+            />
+          </IconButton>
+          <button
+            type="button"
+            aria-label={`View ${commentCount} comments`}
+            onClick={() => setCommentsOpen(true)}
+            className="flex items-center gap-1.5 p-2 hover:text-muted"
+          >
+            <CommentIcon />
+            {commentCount > 0 && (
+              <span className="font-semibold">
+                {commentCount.toLocaleString("en-US")}
+              </span>
+            )}
+          </button>
+          <IconButton label="Share">
+            <ShareIcon />
+          </IconButton>
+          <IconButton label="Save" className="ml-auto -mr-2">
+            <SaveIcon />
+          </IconButton>
+        </div>
+
+        <div className="font-semibold">
+          {likes.toLocaleString("en-US")} {likes === 1 ? "like" : "likes"}
+        </div>
+
+        <p className="mt-1 break-words">
+          <span className="mr-1 font-semibold">{post.username}</span>
+          {post.caption}
+        </p>
+
+        {commentCount > previewComments.length && (
+          <button
+            type="button"
+            onClick={() => setCommentsOpen(true)}
+            className="mt-1 text-muted"
+          >
+            View all {commentCount.toLocaleString("en-US")} comments
+          </button>
+        )}
+
+        {previewComments.length > 0 && (
+          <ul className="mt-1 flex flex-col gap-0.5">
+            {previewComments.map((c) => (
+              <li key={c.id} className="flex items-center gap-2">
+                <p className="min-w-0 flex-1 break-words">
+                  <span className="mr-1 font-semibold">{c.username}</span>
+                  {c.text}
+                </p>
+                <CommentLikeButton
+                  liked={likedComments.has(c.id)}
+                  onClick={() => toggleCommentLike(c.id)}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <CommentsSheet
+        open={commentsOpen}
+        onClose={() => setCommentsOpen(false)}
+        post={post}
+        comments={comments}
+        likedComments={likedComments}
+        onToggleLike={toggleCommentLike}
+        onAdd={addComment}
+      />
+    </article>
+  );
+}
+
+// When a post has both a location and the AI label, they share one line
+// and cross-fade every few seconds. Both stay in the DOM so screen
+// readers always get both.
+function PostSubtitle({
+  location,
+  madeWithAi,
+}: {
+  location?: string;
+  madeWithAi?: boolean;
+}) {
+  const [showAi, setShowAi] = useState(false);
+  const rotates = Boolean(location && madeWithAi);
+
+  useEffect(() => {
+    if (!rotates) return;
+    const id = setInterval(() => setShowAi((v) => !v), 3000);
+    return () => clearInterval(id);
+  }, [rotates]);
+
+  if (!location && !madeWithAi) return null;
+  if (!rotates) {
+    return (
+      <div className="truncate text-xs">
+        {location ?? <MadeWithAiLabel />}
+      </div>
+    );
+  }
+
+  const fade =
+    "col-start-1 row-start-1 truncate transition-opacity duration-500 motion-reduce:transition-none";
+  return (
+    <div className="grid text-xs">
+      <span className={`${fade} ${showAi ? "opacity-0" : "opacity-100"}`}>
+        {location}
+      </span>
+      <span className={`${fade} ${showAi ? "opacity-100" : "opacity-0"}`}>
+        <MadeWithAiLabel />
+      </span>
+    </div>
+  );
+}
+
+function MadeWithAiLabel() {
+  return (
+    <span className="inline-flex items-center gap-1">
+      <SparkleIcon />
+      Made with AI
+    </span>
+  );
+}
+
+/* -------------------------------- Comments -------------------------------- */
+
+const QUICK_EMOJIS = ["❤️", "🙌", "🔥", "👏", "😢", "😍", "😮", "😂"];
+
+// Bottom sheet on phones, centered dialog from md up. Uses the native
+// <dialog> so Escape, focus trapping and the backdrop come for free.
+function CommentsSheet({
+  open,
+  onClose,
+  post,
+  comments,
+  likedComments,
+  onToggleLike,
+  onAdd,
+}: {
+  open: boolean;
+  onClose: () => void;
+  post: Post;
+  comments: Comment[];
+  likedComments: Set<string>;
+  onToggleLike: (id: string) => void;
+  onAdd: (text: string, threadId?: string) => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listEndRef = useRef<HTMLDivElement>(null);
+  const scrollToEnd = useRef(false);
+  const [draft, setDraft] = useState("");
+  const [replyingTo, setReplyingTo] = useState<{
+    threadId: string;
+    username: string;
+  } | null>(null);
+  const [openThreads, setOpenThreads] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const canPost = draft.trim().length > 0;
+  const headerRef = useRef<HTMLElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const [dragY, setDragY] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
+
+  // Swipe down to close on phones. A drag can start on the header, or on
+  // the comment list once it's scrolled to the top, so scrolling still works.
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    let start: { y: number; time: number } | null = null;
+    let engaged = false;
+    let offset = 0;
+
+    function onStart(e: TouchEvent) {
+      if (window.matchMedia("(min-width: 768px)").matches) return;
+      const target = e.target as Node;
+      const fromHeader = headerRef.current?.contains(target);
+      const list = listRef.current;
+      const fromListTop = list?.contains(target) && list.scrollTop <= 0;
+      if (!fromHeader && !fromListTop) return;
+      start = { y: e.touches[0].clientY, time: e.timeStamp };
+      engaged = false;
+    }
+
+    function onMove(e: TouchEvent) {
+      if (!start) return;
+      const dy = e.touches[0].clientY - start.y;
+      if (!engaged) {
+        // Moving up first means the user wants to scroll, not close.
+        if (dy <= 0) {
+          start = null;
+          return;
+        }
+        engaged = true;
+        setDragging(true);
+      }
+      e.preventDefault();
+      offset = Math.max(0, dy);
+      setDragY(offset);
+    }
+
+    function onEnd(e: TouchEvent) {
+      if (!start) return;
+      const velocity = offset / Math.max(1, e.timeStamp - start.time);
+      start = null;
+      if (!engaged) return;
+      engaged = false;
+      setDragging(false);
+      if (offset > 120 || velocity > 0.6) {
+        setDragY(dialog!.offsetHeight);
+        // Close once it has slid away, then reset for the next open.
+        window.setTimeout(() => {
+          onCloseRef.current();
+          setDragY(0);
+        }, 200);
+      } else {
+        setDragY(0);
+      }
+      offset = 0;
+    }
+
+    dialog.addEventListener("touchstart", onStart, { passive: true });
+    dialog.addEventListener("touchmove", onMove, { passive: false });
+    dialog.addEventListener("touchend", onEnd);
+    dialog.addEventListener("touchcancel", onEnd);
+    return () => {
+      dialog.removeEventListener("touchstart", onStart);
+      dialog.removeEventListener("touchmove", onMove);
+      dialog.removeEventListener("touchend", onEnd);
+      dialog.removeEventListener("touchcancel", onEnd);
+    };
+  }, []);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open && !dialog.open) {
+      dialog.showModal();
+      // On phones, open to the comments rather than straight into typing,
+      // which would pull up the keyboard and cover most of the sheet.
+      if (window.matchMedia("(min-width: 768px)").matches) {
+        inputRef.current?.focus();
+      } else {
+        dialog.focus();
+      }
+      document.body.style.overflow = "hidden";
+    } else if (!open && dialog.open) {
+      dialog.close();
+    }
+    if (!open) document.body.style.overflow = "";
+  }, [open]);
+
+  // Keep a freshly posted top-level comment in view. Replies show up
+  // inline under the comment being replied to, so they need no scroll.
+  useEffect(() => {
+    if (!scrollToEnd.current) return;
+    scrollToEnd.current = false;
+    listEndRef.current?.scrollIntoView({ block: "end" });
+  }, [comments.length]);
+
+  function setThreadOpen(threadId: string, isOpen: boolean) {
+    setOpenThreads((prev) => {
+      const next = new Set(prev);
+      if (isOpen) next.add(threadId);
+      else next.delete(threadId);
+      return next;
+    });
+  }
+
+  function startReply(threadId: string, username: string) {
+    setReplyingTo({ threadId, username });
+    setDraft(`@${username} `);
+    setThreadOpen(threadId, true);
+    inputRef.current?.focus();
+  }
+
+  function cancelReply() {
+    setReplyingTo(null);
+    setDraft("");
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const text = draft.trim();
+    if (!text) return;
+    if (!replyingTo) scrollToEnd.current = true;
+    onAdd(text, replyingTo?.threadId);
+    setDraft("");
+    setReplyingTo(null);
+  }
+
+  return (
+    <dialog
+      ref={dialogRef}
+      onClose={onClose}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      aria-label="Comments"
+      tabIndex={-1}
+      style={dragY ? { transform: `translateY(${dragY}px)` } : undefined}
+      className={`${dragging ? "" : "transition-transform duration-200 ease-out motion-reduce:transition-none"} m-0 mt-auto outline-none h-[80dvh] max-h-none w-full max-w-none overflow-hidden rounded-t-2xl bg-surface p-0 text-sm text-foreground backdrop:bg-black/60 md:m-auto md:h-[min(80vh,640px)] md:w-[500px] md:rounded-xl`}
+    >
+      <div className="flex h-full flex-col">
+        <header
+          ref={headerRef}
+          className="relative flex touch-none items-center justify-center border-b border-line py-3 md:touch-auto"
+        >
+          <div className="absolute top-1.5 h-1 w-10 rounded-full bg-line md:hidden" />
+          <h2 className="font-semibold">Comments</h2>
+          <button
+            type="button"
+            aria-label="Close comments"
+            onClick={onClose}
+            className="absolute right-2 p-2"
+          >
+            <CloseIcon />
+          </button>
+        </header>
+
+        <div
+          ref={listRef}
+          className="flex-1 overflow-y-auto overscroll-contain px-4 py-3"
+        >
+          <div className="flex gap-3 border-b border-line pb-4">
+            <Avatar size={32} src={post.avatar} />
+            <p className="min-w-0 flex-1 break-words">
+              <span className="mr-1 font-semibold">{post.username}</span>
+              {post.caption}
+              <span className="mt-1 block text-xs text-muted">
+                {post.postedAgo}
+              </span>
+            </p>
+          </div>
+
+          {comments.length === 0 ? (
+            <p className="py-10 text-center text-muted">
+              No comments yet. Start the conversation.
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-4 pt-4">
+              {comments.map((c) => (
+                <CommentItem
+                  key={c.id}
+                  comment={c}
+                  avatarSize={32}
+                  liked={likedComments.has(c.id)}
+                  onToggleLike={() => onToggleLike(c.id)}
+                  onReply={() => startReply(c.id, c.username)}
+                >
+                  {c.replies.length > 0 && (
+                    <div className="mt-2">
+                      <button
+                        type="button"
+                        aria-expanded={openThreads.has(c.id)}
+                        onClick={() =>
+                          setThreadOpen(c.id, !openThreads.has(c.id))
+                        }
+                        className="flex items-center gap-3 text-xs font-semibold text-muted hover:text-foreground"
+                      >
+                        <span className="h-px w-6 bg-muted" aria-hidden />
+                        {openThreads.has(c.id)
+                          ? "Hide replies"
+                          : `View replies (${c.replies.length})`}
+                      </button>
+                      {openThreads.has(c.id) && (
+                        <ul className="mt-3 flex flex-col gap-3">
+                          {c.replies.map((r) => (
+                            <CommentItem
+                              key={r.id}
+                              comment={r}
+                              avatarSize={24}
+                              liked={likedComments.has(r.id)}
+                              onToggleLike={() => onToggleLike(r.id)}
+                              onReply={() => startReply(c.id, r.username)}
+                            />
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                </CommentItem>
+              ))}
+            </ul>
+          )}
+          <div ref={listEndRef} />
+        </div>
+
+        {replyingTo && (
+          <div className="flex items-center justify-between border-t border-line bg-placeholder px-4 py-2 text-xs text-muted">
+            <span>Replying to {replyingTo.username}</span>
+            <button
+              type="button"
+              onClick={cancelReply}
+              className="font-semibold hover:text-foreground"
+            >
+              Cancel
+            </button>
+          </div>
+        )}
+
+        <div className="border-t border-line pb-[max(0.5rem,env(safe-area-inset-bottom))] md:pb-0">
+          {/* Quick reactions, like the row above Instagram's mobile composer. */}
+          <div className="flex justify-between px-5 pt-2 text-xl md:hidden">
+            {QUICK_EMOJIS.map((emoji) => (
+              <button
+                key={emoji}
+                type="button"
+                aria-label={`Add ${emoji}`}
+                onClick={() => setDraft((d) => d + emoji)}
+                className="leading-none"
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+          <form
+            onSubmit={submit}
+            className="flex items-center gap-3 px-4 py-2 md:py-3"
+          >
+            <Avatar size={32} />
+            <div className="flex min-w-0 flex-1 items-center rounded-full border border-line px-4 md:rounded-none md:border-0 md:px-0">
+              <input
+                ref={inputRef}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                placeholder={`Add a comment for ${post.username}…`}
+                aria-label={`Add a comment to ${post.username}'s post`}
+                maxLength={2200}
+                className="min-w-0 flex-1 bg-transparent py-2 text-base outline-none placeholder:text-muted md:py-1 md:text-sm"
+              />
+              <button
+                type="submit"
+                disabled={!canPost}
+                className="ml-2 font-semibold text-[#0095f6] hover:text-foreground disabled:opacity-40 disabled:hover:text-[#0095f6] max-md:disabled:hidden"
+              >
+                Post
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+function CommentItem({
+  comment,
+  avatarSize,
+  liked,
+  onToggleLike,
+  onReply,
+  children,
+}: {
+  comment: Comment;
+  avatarSize: number;
+  liked: boolean;
+  onToggleLike: () => void;
+  onReply: () => void;
+  children?: ReactNode;
+}) {
+  const likes = comment.likes + (liked ? 1 : 0);
+  return (
+    <li className="flex gap-3">
+      <Avatar size={avatarSize} />
+      <div className="min-w-0 flex-1">
+        <p className="break-words">
+          <span className="mr-1 font-semibold">{comment.username}</span>
+          {comment.text}
+        </p>
+        <div className="mt-1 flex items-center gap-3 text-xs text-muted">
+          <span>{comment.postedAgo}</span>
+          {likes > 0 && (
+            <span className="font-semibold">
+              {likes.toLocaleString("en-US")} {likes === 1 ? "like" : "likes"}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={onReply}
+            className="font-semibold hover:text-foreground"
+          >
+            Reply
+          </button>
+        </div>
+        {children}
+      </div>
+      <div className="pt-1">
+        <CommentLikeButton liked={liked} onClick={onToggleLike} />
+      </div>
+    </li>
+  );
+}
+
+function CommentLikeButton({
+  liked,
+  onClick,
+}: {
+  liked: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={liked ? "Unlike comment" : "Like comment"}
+      aria-pressed={liked}
+      onClick={onClick}
+      className="flex shrink-0 items-center justify-center"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        width={14}
+        height={14}
+        fill={liked ? "currentColor" : "none"}
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinejoin="round"
+        className={`h-3.5 w-3.5 ${
+          liked ? "animate-like-bump text-[#ff3040]" : "text-muted hover:text-foreground"
+        }`}
+        aria-hidden
+      >
+        <path d={HEART_PATH} />
+      </svg>
+    </button>
+  );
+}
+
+/* --------------------------------- Stories -------------------------------- */
+
+function Stories() {
+  return (
+    <div className="flex gap-4 overflow-x-auto px-3 py-3 [scrollbar-width:none] sm:px-0">
+      {STORIES.map((name) => (
+        <div key={name} className="flex w-16 shrink-0 flex-col items-center gap-1">
+          <Avatar size={56} ring />
+          <span className="w-full truncate text-center text-xs">{name}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ------------------------------- Suggestions ------------------------------ */
+
+function Suggestions() {
+  return (
+    <aside className="hidden w-[320px] shrink-0 pt-8 xl:block">
+      <div className="flex items-center gap-3">
+        <Avatar size={44} />
+        <div className="min-w-0 flex-1 leading-tight">
+          <div className="font-semibold">{CURRENT_USER}</div>
+          <div className="text-muted">Lorem Ipsum</div>
+        </div>
+        <span className="text-xs font-semibold text-[#0095f6]">Switch</span>
+      </div>
+
+      <div className="mt-6 mb-3 flex items-center justify-between">
+        <span className="font-semibold text-muted">Suggested for you</span>
+        <span className="text-xs font-semibold">See all</span>
+      </div>
+
+      <ul className="flex flex-col gap-3">
+        {SUGGESTIONS.map((s) => (
+          <li key={s.username} className="flex items-center gap-3">
+            <Avatar size={44} />
+            <div className="min-w-0 flex-1 leading-tight">
+              <div className="truncate font-semibold">{s.username}</div>
+              <div className="truncate text-xs text-muted">{s.reason}</div>
+            </div>
+            <span className="text-xs font-semibold text-[#0095f6]">Follow</span>
+          </li>
+        ))}
+      </ul>
+
+      <p className="mt-8 text-xs text-muted">
+        Lorem · Ipsum · Dolor · Sit · Amet · Consectetur
+      </p>
+      <p className="mt-4 text-xs uppercase text-muted">© 2026 Lorem Ipsum</p>
+    </aside>
+  );
+}
+
+/* ------------------------------- Navigation ------------------------------- */
+
+const NAV_ITEMS: { label: string; icon: ReactNode; mobile?: boolean }[] = [
+  { label: "Home", icon: <HomeIcon />, mobile: true },
+  { label: "Search", icon: <SearchIcon /> },
+  { label: "Explore", icon: <ExploreIcon />, mobile: true },
+  { label: "Reels", icon: <ReelsIcon />, mobile: true },
+  { label: "Messages", icon: <MessagesIcon /> },
+  { label: "Notifications", icon: <HeartIcon /> },
+  { label: "Create", icon: <CreateIcon />, mobile: true },
+  { label: "Profile", icon: <Avatar size={24} />, mobile: true },
+];
+
+function SideNav() {
+  return (
+    <nav className="fixed inset-y-0 left-0 z-20 hidden w-[72px] flex-col border-r border-line bg-surface px-3 pb-5 pt-8 md:flex lg:w-[244px]">
+      <div className="mb-6 flex h-10 items-center px-3">
+        <span className="hidden text-2xl font-semibold italic tracking-tight lg:inline">
+          Instagram
+        </span>
+        <span className="text-2xl font-semibold italic lg:hidden">I</span>
+      </div>
+      <ul className="flex flex-1 flex-col gap-1">
+        {NAV_ITEMS.map((item) => (
+          <li key={item.label}>
+            <NavRow label={item.label} icon={item.icon} active={item.label === "Home"} />
+          </li>
+        ))}
+      </ul>
+      <NavRow label="More" icon={<MenuIcon />} />
+    </nav>
+  );
+}
+
+function NavRow({
+  label,
+  icon,
+  active,
+}: {
+  label: string;
+  icon: ReactNode;
+  active?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      className={`flex w-full items-center gap-4 rounded-lg p-3 text-base hover:bg-placeholder ${
+        active ? "font-bold" : ""
+      }`}
+    >
+      <span className="flex h-6 w-6 items-center justify-center">{icon}</span>
+      <span className="hidden lg:inline">{label}</span>
+    </button>
+  );
+}
+
+function MobileTopBar() {
+  return (
+    <header className="fixed inset-x-0 top-0 z-20 flex h-14 items-center justify-between border-b border-line bg-surface px-4 md:hidden">
+      <span className="text-2xl font-semibold italic tracking-tight">Instagram</span>
+      <div className="flex items-center gap-1">
+        <IconButton label="Notifications">
+          <HeartIcon />
+        </IconButton>
+        <IconButton label="Messages">
+          <MessagesIcon />
+        </IconButton>
+      </div>
+    </header>
+  );
+}
+
+function MobileBottomNav() {
+  return (
+    <nav className="fixed inset-x-0 bottom-0 z-20 flex h-12 items-center justify-around border-t border-line bg-surface md:hidden">
+      {NAV_ITEMS.filter((i) => i.mobile).map((item) => (
+        <IconButton key={item.label} label={item.label}>
+          {item.icon}
+        </IconButton>
+      ))}
+    </nav>
+  );
+}
+
+/* --------------------------------- Shared --------------------------------- */
+
+function Avatar({
+  size,
+  src,
+  ring,
+}: {
+  size: number;
+  src?: string;
+  ring?: boolean;
+}) {
+  const circle = src ? (
+    <Image
+      src={src}
+      width={size}
+      height={size}
+      alt=""
+      className="rounded-full bg-placeholder object-cover"
+      style={{ width: size, height: size }}
+    />
+  ) : (
+    <div
+      className="rounded-full bg-placeholder"
+      style={{ width: size, height: size }}
+      aria-hidden
+    />
+  );
+  if (!ring) return circle;
+  return (
+    <div className="shrink-0 rounded-full bg-gradient-to-tr from-[#feda75] via-[#d62976] to-[#4f5bd5] p-[2px]">
+      <div className="rounded-full bg-surface p-[2px]">{circle}</div>
+    </div>
+  );
+}
+
+function IconButton({
+  label,
+  onClick,
+  className = "",
+  children,
+}: {
+  label: string;
+  onClick?: () => void;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className={`flex items-center justify-center p-2 ${className}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+/* ---------------------------------- Icons --------------------------------- */
+
+function Svg({
+  className = "",
+  children,
+}: {
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={24}
+      height={24}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={`h-6 w-6 ${className}`}
+      aria-hidden
+    >
+      {children}
+    </svg>
+  );
+}
+
+const HEART_PATH =
+  "M16.8 3.5A5.2 5.2 0 0 0 12 6.6a5.2 5.2 0 0 0-4.8-3.1A5.2 5.2 0 0 0 2 8.8c0 5.6 8 11.2 10 11.7 2-.5 10-6.1 10-11.7a5.2 5.2 0 0 0-5.2-5.3Z";
+
+function HeartIcon({
+  filled,
+  className,
+}: {
+  filled?: boolean;
+  className?: string;
+}) {
+  return (
+    <Svg className={className}>
+      <path d={HEART_PATH} fill={filled ? "currentColor" : "none"} />
+    </Svg>
+  );
+}
+
+function CommentIcon({ className }: { className?: string }) {
+  return (
+    <Svg className={className}>
+      <path d="M20.7 16.3A9.5 9.5 0 1 0 17 20.1L22 21Z" />
+    </Svg>
+  );
+}
+
+function ShareIcon() {
+  return (
+    <Svg>
+      <path d="M22 3 9.2 10.1" />
+      <path d="M22 3 15 21l-5.8-10.9L2 6.6Z" />
+    </Svg>
+  );
+}
+
+function SaveIcon() {
+  return (
+    <Svg>
+      <path d="M20 21 12 13.5 4 21V3h16Z" />
+    </Svg>
+  );
+}
+
+// Sized for the 12px subtitle line, so it skips the 24px Svg wrapper.
+function SparkleIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={12}
+      height={12}
+      fill="currentColor"
+      className="h-3 w-3 shrink-0"
+      aria-hidden
+    >
+      <path d="M10 2c.4 4.4 2.6 6.6 7 7-4.4.4-6.6 2.6-7 7-.4-4.4-2.6-6.6-7-7 4.4-.4 6.6-2.6 7-7Z" />
+      <path d="M18.5 13c.2 2.2 1.3 3.3 3.5 3.5-2.2.2-3.3 1.3-3.5 3.5-.2-2.2-1.3-3.3-3.5-3.5 2.2-.2 3.3-1.3 3.5-3.5Z" />
+    </svg>
+  );
+}
+
+function MoreIcon() {
+  return (
+    <Svg>
+      <circle cx="5" cy="12" r="1.3" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none" />
+      <circle cx="19" cy="12" r="1.3" fill="currentColor" stroke="none" />
+    </Svg>
+  );
+}
+
+function HomeIcon() {
+  return (
+    <Svg>
+      <path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3Z" />
+    </Svg>
+  );
+}
+
+function SearchIcon() {
+  return (
+    <Svg>
+      <circle cx="10.5" cy="10.5" r="7.5" />
+      <path d="m16 16 6 6" />
+    </Svg>
+  );
+}
+
+function ExploreIcon() {
+  return (
+    <Svg>
+      <circle cx="12" cy="12" r="10" />
+      <path d="m15.5 8.5-2 5-5 2 2-5Z" />
+    </Svg>
+  );
+}
+
+function ReelsIcon() {
+  return (
+    <Svg>
+      <rect x="2.5" y="2.5" width="19" height="19" rx="5" />
+      <path d="M2.5 8h19M8 2.5l3 5.5M14 2.5l3 5.5" />
+      <path d="m10 11.5 5 3-5 3Z" />
+    </Svg>
+  );
+}
+
+function MessagesIcon() {
+  return (
+    <Svg>
+      <path d="M12 2.5c-5.4 0-9.5 3.9-9.5 9 0 2.7 1.1 5 3 6.6V21.5l3-1.6c1.1.4 2.3.6 3.5.6 5.4 0 9.5-3.9 9.5-9s-4.1-9-9.5-9Z" />
+      <path d="m7 14 3.5-4 2.5 2.5L17 9" />
+    </Svg>
+  );
+}
+
+function CreateIcon() {
+  return (
+    <Svg>
+      <rect x="2.5" y="2.5" width="19" height="19" rx="5" />
+      <path d="M12 7.5v9M7.5 12h9" />
+    </Svg>
+  );
+}
+
+function MenuIcon() {
+  return (
+    <Svg>
+      <path d="M3 5h18M3 12h18M3 19h18" />
+    </Svg>
+  );
+}
+
+function CloseIcon() {
+  return (
+    <Svg>
+      <path d="M6 6l12 12M18 6 6 18" />
+    </Svg>
+  );
+}
