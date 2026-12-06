@@ -18,8 +18,11 @@ import {
 } from "./data";
 import { countComments } from "./comments/build";
 
-// Only liking and commenting are wired up. Every other control is
-// visual only for now.
+// Only liking is wired up. Every other control is visual only for now.
+
+// Comments show as an icon and a count but can't be opened, and no
+// comments are previewed under posts. Set to true to bring them back.
+const COMMENTS_ACTIVE = false;
 
 export function Feed() {
   return (
@@ -64,7 +67,7 @@ function PostCard({ post, eager }: { post: Post; eager?: boolean }) {
   const [commentsOpen, setCommentsOpen] = useState(false);
 
   const likes = post.likes + (liked ? 1 : 0);
-  const commentCount = countComments(comments);
+  const commentCount = post.commentCount ?? countComments(comments);
   const previewComments = comments.slice(0, 2);
 
   function likeFromMedia() {
@@ -102,7 +105,10 @@ function PostCard({ post, eager }: { post: Post; eager?: boolean }) {
   }
 
   return (
-    <article data-post-id={post.id} className="border-b border-line pb-4 mb-4 sm:mb-5">
+    <article
+      data-post-id={post.id}
+      className="border-b border-line pb-4 mb-4 sm:mb-5"
+    >
       <header className="flex items-center gap-3 px-3 py-2 sm:px-0">
         <Avatar size={32} src={post.avatar} ring />
         <div className="min-w-0 flex-1 leading-tight">
@@ -110,10 +116,7 @@ function PostCard({ post, eager }: { post: Post; eager?: boolean }) {
             <span className="font-semibold">{post.username}</span>
             <span className="text-muted">• {post.postedAgo}</span>
           </div>
-          <PostSubtitle
-            location={post.location}
-            madeWithAi={post.madeWithAi}
-          />
+          <PostSubtitle location={post.location} madeWithAi={post.madeWithAi} />
         </div>
         <IconButton label="More options">
           <MoreIcon />
@@ -165,19 +168,33 @@ function PostCard({ post, eager }: { post: Post; eager?: boolean }) {
               }
             />
           </IconButton>
-          <button
-            type="button"
-            aria-label={`View ${commentCount} comments`}
-            onClick={() => setCommentsOpen(true)}
-            className="flex items-center gap-1.5 p-2 hover:text-muted"
-          >
-            <CommentIcon />
-            {commentCount > 0 && (
-              <span className="font-semibold">
-                {commentCount.toLocaleString("en-US")}
-              </span>
-            )}
-          </button>
+          {COMMENTS_ACTIVE ? (
+            <button
+              type="button"
+              aria-label={`View ${commentCount} comments`}
+              onClick={() => setCommentsOpen(true)}
+              className="flex items-center gap-1.5 p-2 hover:text-muted"
+            >
+              <CommentIcon />
+              {commentCount > 0 && (
+                <span className="font-semibold">
+                  {commentCount.toLocaleString("en-US")}
+                </span>
+              )}
+            </button>
+          ) : (
+            <span
+              aria-label={`${commentCount} comments`}
+              className="flex items-center gap-1.5 p-2"
+            >
+              <CommentIcon />
+              {commentCount > 0 && (
+                <span className="font-semibold">
+                  {commentCount.toLocaleString("en-US")}
+                </span>
+              )}
+            </span>
+          )}
           <IconButton label="Share">
             <ShareIcon />
           </IconButton>
@@ -195,7 +212,7 @@ function PostCard({ post, eager }: { post: Post; eager?: boolean }) {
           {post.caption}
         </p>
 
-        {commentCount > previewComments.length && (
+        {COMMENTS_ACTIVE && commentCount > previewComments.length && (
           <button
             type="button"
             onClick={() => setCommentsOpen(true)}
@@ -205,7 +222,7 @@ function PostCard({ post, eager }: { post: Post; eager?: boolean }) {
           </button>
         )}
 
-        {previewComments.length > 0 && (
+        {COMMENTS_ACTIVE && previewComments.length > 0 && (
           <ul className="mt-1 flex flex-col gap-0.5">
             {previewComments.map((c) => (
               <li key={c.id} className="flex items-center gap-2">
@@ -224,7 +241,7 @@ function PostCard({ post, eager }: { post: Post; eager?: boolean }) {
       </div>
 
       <CommentsSheet
-        open={commentsOpen}
+        open={COMMENTS_ACTIVE && commentsOpen}
         onClose={() => setCommentsOpen(false)}
         post={post}
         comments={comments}
@@ -258,9 +275,7 @@ function PostSubtitle({
   if (!location && !madeWithAi) return null;
   if (!rotates) {
     return (
-      <div className="truncate text-xs">
-        {location ?? <MadeWithAiLabel />}
-      </div>
+      <div className="truncate text-xs">{location ?? <MadeWithAiLabel />}</div>
     );
   }
 
@@ -319,9 +334,7 @@ function CommentsSheet({
     threadId: string;
     username: string;
   } | null>(null);
-  const [openThreads, setOpenThreads] = useState<Set<string>>(
-    () => new Set(),
-  );
+  const [openThreads, setOpenThreads] = useState<Set<string>>(() => new Set());
   const canPost = draft.trim().length > 0;
   const headerRef = useRef<HTMLElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -686,7 +699,9 @@ function CommentLikeButton({
         strokeWidth={2}
         strokeLinejoin="round"
         className={`h-3.5 w-3.5 ${
-          liked ? "animate-like-bump text-[#ff3040]" : "text-muted hover:text-foreground"
+          liked
+            ? "animate-like-bump text-[#ff3040]"
+            : "text-muted hover:text-foreground"
         }`}
         aria-hidden
       >
@@ -702,7 +717,13 @@ function CommentLikeButton({
 // bar while an empty spacer scrolls past, half a screen per extra step. The
 // presentation reads how far through the spacer the feed is (via
 // data-steps) to pick the step.
-function StepsScroller({ steps, children }: { steps: number; children: ReactNode }) {
+function StepsScroller({
+  steps,
+  children,
+}: {
+  steps: number;
+  children: ReactNode;
+}) {
   return (
     <div data-steps={steps}>
       <div data-steps-sticky className="sticky top-14 md:top-0">
@@ -758,7 +779,10 @@ function Stories() {
       {STORIES.map(({ name, avatar }) => {
         const [first, ...rest] = name.split(" ");
         return (
-          <div key={name} className="flex min-w-0 flex-1 flex-col items-center gap-1">
+          <div
+            key={name}
+            className="flex min-w-0 flex-1 flex-col items-center gap-1"
+          >
             <Avatar size={56} src={avatar} ring />
             <span className="flex w-full flex-col items-center text-center text-xs leading-4">
               <span className="whitespace-nowrap">{first}</span>
@@ -836,7 +860,11 @@ function SideNav() {
       <ul className="flex flex-1 flex-col gap-1">
         {NAV_ITEMS.map((item) => (
           <li key={item.label}>
-            <NavRow label={item.label} icon={item.icon} active={item.label === "Home"} />
+            <NavRow
+              label={item.label}
+              icon={item.icon}
+              active={item.label === "Home"}
+            />
           </li>
         ))}
       </ul>
@@ -871,7 +899,9 @@ function NavRow({
 function MobileTopBar() {
   return (
     <header className="fixed inset-x-0 top-0 z-20 flex h-14 items-center justify-between border-b border-line bg-surface px-4 md:hidden">
-      <span className="text-2xl font-semibold italic tracking-tight">Instagram</span>
+      <span className="text-2xl font-semibold italic tracking-tight">
+        Instagram
+      </span>
       <div className="flex items-center gap-1">
         <IconButton label="Notifications">
           <HeartIcon />

@@ -31,7 +31,14 @@ export type Post = {
   likes: number;
   caption: string;
   comments: Comment[];
+  // Shown in place of the real number of comments.
+  commentCount?: number;
 };
+
+// Insight posts leave out username, location and caption: they come from
+// the post's insight in sections.ts (see withInsight below).
+type PostInput = Omit<Post, "username" | "caption"> &
+  Partial<Pick<Post, "username" | "caption">>;
 
 export const CURRENT_USER = "lorem_ipsum";
 
@@ -51,12 +58,10 @@ export const SUGGESTIONS = [
   { username: "aliquip_ea", reason: "Suggested for you" },
 ];
 
-export const POSTS: Post[] = [
+const POST_INPUTS: PostInput[] = [
   {
     id: "sports-game",
-    username: "gameday.snapshots",
     avatar: "/avatars/sports-game.jpg",
-    location: "Philadelphia, Pennsylvania",
     postedAgo: "2h",
     image: {
       src: "/posts/sports-game.jpg",
@@ -65,12 +70,11 @@ export const POSTS: Post[] = [
       alt: "A football coach in a rain-soaked cap points a finger while arguing with two referees on the sideline.",
     },
     likes: 24817,
-    caption: "Sideline tension in the fourth quarter 🌧️ 🏈",
     comments: SPORTS_GAME_COMMENTS,
+    commentCount: 1486,
   },
   {
     id: "wedding",
-    username: "saturday.frames",
     avatar: "/avatars/wedding.jpg",
     postedAgo: "2d",
     image: {
@@ -80,15 +84,11 @@ export const POSTS: Post[] = [
       alt: "A smiling bride and groom hold hands beneath a white floral arch by the ocean.",
     },
     likes: 674,
-    caption: "Such a special moment. 💐",
     comments: WEDDING_COMMENTS,
   },
   {
     id: "rooftop",
-    username: "lily.chen",
     avatar: "/avatars/rooftop.jpg",
-    madeWithAi: true,
-    location: "Brooklyn, New York",
     postedAgo: "2d",
     image: {
       src: "/posts/rooftop-v2.jpg",
@@ -97,14 +97,11 @@ export const POSTS: Post[] = [
       alt: "A woman smiles with her chin in her hand at a rooftop table, the city skyline behind her at sunset.",
     },
     likes: 12846,
-    caption: "A little rooftop reset before a busy week 🌇",
     comments: ROOFTOP_COMMENTS,
   },
   {
     id: "flying-fish",
-    username: "lucas.travelz",
     avatar: "/avatars/flying-fish.jpg",
-    location: "Tokyo, Japan",
     postedAgo: "3d",
     image: {
       src: "/posts/flying-fish.jpg",
@@ -113,15 +110,11 @@ export const POSTS: Post[] = [
       alt: "A giant koi fish made of clouds swims through the sunset sky above a Tokyo street.",
     },
     likes: 58214,
-    caption: "Was not expecting to see this on my evening walk… 🐟 ☁️",
     comments: FLYING_FISH_COMMENTS,
   },
   {
     id: "floating-island",
-    username: "wanderlust.ly",
     avatar: "/avatars/floating-island.jpg",
-    madeWithAi: true,
-    location: "Santorini, Greece",
     postedAgo: "3d",
     image: {
       src: "/posts/floating-island-v2.jpg",
@@ -130,7 +123,6 @@ export const POSTS: Post[] = [
       alt: "A Santorini-style village with blue domes sits on a rocky island floating above the clouds at sunset.",
     },
     likes: 42317,
-    caption: "Somewhere I’d love to escape to ☁️ ✨",
     comments: FLOATING_ISLAND_COMMENTS,
   },
   {
@@ -150,3 +142,29 @@ export const POSTS: Post[] = [
     comments: [],
   },
 ];
+
+// Insight posts follow one pattern, all taken from sections.ts:
+//   username = insight_N   (N = the insight's number)
+//   location = its category, e.g. "Visibility" from "Insight 1 · Visibility"
+//   caption  = its recommendation
+const INSIGHTS = SECTIONS.filter((s) => s.kind === "label");
+
+function withInsight(post: PostInput): Post {
+  const i = INSIGHTS.findIndex((s) => s.posts?.includes(post.id));
+  if (i < 0) {
+    return {
+      ...post,
+      username: post.username ?? "",
+      caption: post.caption ?? "",
+    };
+  }
+  const insight = INSIGHTS[i];
+  return {
+    ...post,
+    username: `insight_${i + 1}`,
+    location: insight.tag.split(" · ")[1] ?? insight.tag,
+    caption: insight.recommendation ?? "",
+  };
+}
+
+export const POSTS: Post[] = POST_INPUTS.map(withInsight);
