@@ -3,6 +3,7 @@ import { FLYING_FISH_COMMENTS } from "./comments/flying-fish";
 import { ROOFTOP_COMMENTS } from "./comments/rooftop";
 import { SPORTS_GAME_COMMENTS } from "./comments/sports-game";
 import { WEDDING_COMMENTS } from "./comments/wedding";
+import { SECTIONS } from "./_presentation/sections";
 
 // Posts come from the designs in /mockups. Stories and suggestions are
 // still placeholder content.
@@ -24,7 +25,9 @@ export type Post = {
   madeWithAi?: boolean;
   location?: string;
   postedAgo: string;
-  image: { src: string; width: number; height: number; alt: string };
+  // A post shows either a photo or a text card (used for "next steps").
+  image?: { src: string; width: number; height: number; alt: string };
+  card?: { title: string; items: string[] };
   likes: number;
   caption: string;
   comments: Comment[];
@@ -129,5 +132,21 @@ export const POSTS: Post[] = [
     likes: 42317,
     caption: "Somewhere I’d love to escape to ☁️ ✨",
     comments: FLOATING_ISLAND_COMMENTS,
+  },
+  {
+    // One post for all the next steps. It stays on screen while the panel
+    // moves through them, and the active step is highlighted.
+    id: "next-steps",
+    username: "teamteatime",
+    avatar: "",
+    postedAgo: "Just now",
+    card: {
+      title: "Next steps",
+      // Step titles come from the panel, so edit them in sections.ts.
+      items: SECTIONS.filter((s) => s.kind === "future").map((s) => s.title),
+    },
+    likes: 128,
+    caption: "What we'd research next 👇",
+    comments: [],
   },
 ];

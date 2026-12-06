@@ -7,6 +7,7 @@
 //   "intro"  – shown when the feed is scrolled to the top
 //   "label"  – shown while one of its `posts` is in view on the phone
 //   "future" – shown when its story is tapped (1st future = 1st story, etc.)
+//              or when scrolled to. All futures share the "next-steps" post.
 //
 // `posts` uses the post ids from data.ts, and sections should stay in the same
 // order as the posts in the feed so Prev/Next walks down the feed.
@@ -183,6 +184,7 @@ export const SECTIONS: Section[] = [
   {
     id: "future-1",
     kind: "future",
+    posts: ["next-steps"],
     tag: "Next step 1",
     title: "Which topics need verifying?",
     lede: "How much people care about AI depends on the content and on personal factors. We want to pin down which topics users most need verified.",
@@ -194,6 +196,7 @@ export const SECTIONS: Section[] = [
   {
     id: "future-2",
     kind: "future",
+    posts: ["next-steps"],
     tag: "Next step 2",
     title: "How do people want AI in their own posts?",
     lede: "Labels apply to creators too. We want to learn where users draw the line when AI touches content they post themselves.",
@@ -205,6 +208,7 @@ export const SECTIONS: Section[] = [
   {
     id: "future-3",
     kind: "future",
+    posts: ["next-steps"],
     tag: "Next step 3",
     title: "Would an AI filter keep people on the app?",
     lede: "Some participants wanted a way to filter out AI content, like Pinterest offers. Another round of research could test that need.",

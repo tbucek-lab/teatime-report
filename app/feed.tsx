@@ -96,7 +96,7 @@ function PostCard({ post, eager }: { post: Post; eager?: boolean }) {
   }
 
   return (
-    <article className="border-b border-line pb-4 mb-4 sm:mb-5">
+    <article data-post-id={post.id} className="border-b border-line pb-4 mb-4 sm:mb-5">
       <header className="flex items-center gap-3 px-3 py-2 sm:px-0">
         <Avatar size={32} src={post.avatar} ring />
         <div className="min-w-0 flex-1 leading-tight">
@@ -118,16 +118,20 @@ function PostCard({ post, eager }: { post: Post; eager?: boolean }) {
         className="relative w-full select-none overflow-hidden bg-placeholder sm:rounded"
         onDoubleClick={likeFromMedia}
       >
-        <Image
-          src={post.image.src}
-          width={post.image.width}
-          height={post.image.height}
-          alt={post.image.alt}
-          sizes="(min-width: 640px) 470px, 100vw"
-          loading={eager ? "eager" : "lazy"}
-          draggable={false}
-          className="block h-auto w-full"
-        />
+        {post.card ? (
+          <PostTextCard card={post.card} />
+        ) : post.image ? (
+          <Image
+            src={post.image.src}
+            width={post.image.width}
+            height={post.image.height}
+            alt={post.image.alt}
+            sizes="(min-width: 640px) 470px, 100vw"
+            loading={eager ? "eager" : "lazy"}
+            draggable={false}
+            className="block h-auto w-full"
+          />
+        ) : null}
         {burst > 0 && (
           <div
             key={burst}
@@ -683,6 +687,41 @@ function CommentLikeButton({
         <path d={HEART_PATH} />
       </svg>
     </button>
+  );
+}
+
+/* ------------------------------ Post text card ----------------------------- */
+
+// Shown in place of a photo. Each row has data-step-item="N" so the
+// presentation can highlight the step it is showing.
+function PostTextCard({ card }: { card: NonNullable<Post["card"]> }) {
+  return (
+    <div
+      className="flex aspect-[4/5] w-full flex-col justify-center gap-5 px-7 text-white"
+      style={{
+        background:
+          "linear-gradient(160deg, #4f5bd5 0%, #962fbf 35%, #d62976 70%, #fa7e1e 100%)",
+      }}
+    >
+      <div className="text-xs font-semibold uppercase tracking-[0.12em] text-white/75">
+        Team Tea Time
+      </div>
+      <h2 className="text-3xl font-bold leading-tight">{card.title}</h2>
+      <ol className="flex flex-col gap-2.5">
+        {card.items.map((item, i) => (
+          <li
+            key={item}
+            data-step-item={i + 1}
+            className="flex items-start gap-3 rounded-xl bg-white/10 px-4 py-3 text-[15px] font-semibold leading-snug transition-[opacity,background-color] duration-300"
+          >
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-xs font-bold text-[#962fbf]">
+              {i + 1}
+            </span>
+            <span>{item}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }
 

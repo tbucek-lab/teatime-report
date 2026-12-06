@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { POSTS } from "../data";
 import { SECTIONS, type Section } from "./sections";
 
@@ -13,6 +13,8 @@ import { SECTIONS, type Section } from "./sections";
 //    data-post-id if present, otherwise its position in POSTS.
 //  - Stories: tapping the Nth story shows the Nth "future" section. A story
 //    element can also opt in explicitly with data-story-index="N".
+//  - The panel scrolls too: it holds every section, one screen each, with
+//    scroll snapping. Scrolling either side moves the other to match.
 
 const PHONE_W = 390;
 const PHONE_H = 844;
@@ -25,16 +27,41 @@ function sectionForPost(postId: string): Section | undefined {
   return SECTIONS.find((s) => s.posts?.includes(postId));
 }
 
+// Ignores the scroll events caused by our own scrollTo calls, so the panel
+// and the feed don't keep driving each other. Stays busy until the scroll
+// has been quiet for a moment.
+function useScrollGuard() {
+  const busy = useRef(false);
+  const timer = useRef(0);
+  const release = (ms: number) => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => (busy.current = false), ms);
+  };
+  return useMemo(
+    () => ({
+      start() {
+        busy.current = true;
+        release(300);
+      },
+      // Call on every scroll event. True means "this one is ours, ignore it".
+      check() {
+        if (!busy.current) return false;
+        release(150);
+        return true;
+      },
+    }),
+    [],
+  );
+}
+
 export function Presentation() {
   const [currentId, setCurrentId] = useState(SECTIONS[0].id);
+  const [frameLoads, setFrameLoads] = useState(0);
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const suppressUntil = useRef(0);
+  const panelRef = useRef<HTMLDivElement>(null);
   const currentRef = useRef(currentId);
-  useEffect(() => {
-    currentRef.current = currentId;
-  }, [currentId]);
-
-  const current = byId.get(currentId) ?? SECTIONS[0];
+  const feedGuard = useScrollGuard();
+  const panelGuard = useScrollGuard();
 
   /* ---------------------------- feed helpers ---------------------------- */
 
@@ -52,31 +79,68 @@ export function Presentation() {
     return el.dataset.postId ?? POSTS[index]?.id;
   }, []);
 
-  /* ------------------------------ navigation ---------------------------- */
-
-  const goTo = useCallback(
-    (id: string) => {
-      const section = byId.get(id);
-      if (!section) return;
-      setCurrentId(id);
-
+  const scrollFeedTo = useCallback(
+    (section: Section) => {
       const f = frame();
       if (!f) return;
-      if (section.kind === "intro") {
-        suppressUntil.current = Date.now() + 800;
-        f.win.scrollTo({ top: 0, behavior: "smooth" });
-        return;
+      let top = 0;
+      if (section.kind !== "intro") {
+        if (!section.posts?.length) return;
+        const target = articles(f.doc).find(
+          (el, i) => postIdOf(el, i) === section.posts![0],
+        );
+        if (!target) return;
+        top = target.getBoundingClientRect().top + f.win.scrollY - TOP_BAR - 4;
       }
-      if (!section.posts?.length) return;
-      const list = articles(f.doc);
-      const target = list.find((el, i) => postIdOf(el, i) === section.posts![0]);
-      if (!target) return;
-      suppressUntil.current = Date.now() + 800;
-      const top =
-        target.getBoundingClientRect().top + f.win.scrollY - TOP_BAR - 4;
+      // Already there (e.g. moving between next steps on the same post)
+      if (Math.abs(f.win.scrollY - top) < 2) return;
+      feedGuard.start();
       f.win.scrollTo({ top, behavior: "smooth" });
     },
-    [frame, articles, postIdOf],
+    [frame, articles, postIdOf, feedGuard],
+  );
+
+  /* ---------------------------- panel helpers --------------------------- */
+
+  const panelItems = useCallback(() => {
+    const p = panelRef.current;
+    return p ? Array.from(p.querySelectorAll<HTMLElement>("[data-section-id]")) : [];
+  }, []);
+
+  const scrollPanelTo = useCallback(
+    (id: string) => {
+      const p = panelRef.current;
+      const el = panelItems().find((e) => e.dataset.sectionId === id);
+      if (!p || !el || Math.abs(p.scrollTop - el.offsetTop) < 2) return;
+      panelGuard.start();
+      p.scrollTo({ top: el.offsetTop, behavior: "smooth" });
+    },
+    [panelItems, panelGuard],
+  );
+
+  // The section covering the middle of the panel
+  const sectionFromPanel = useCallback(() => {
+    const p = panelRef.current;
+    if (!p) return undefined;
+    const probe = p.scrollTop + p.clientHeight / 2;
+    let id: string | undefined;
+    for (const el of panelItems()) if (el.offsetTop <= probe) id = el.dataset.sectionId;
+    return id;
+  }, [panelItems]);
+
+  /* ------------------------------ navigation ---------------------------- */
+
+  // `from` is the side the user moved; the other side follows.
+  const goTo = useCallback(
+    (id: string, from?: "panel" | "feed") => {
+      const section = byId.get(id);
+      if (!section) return;
+      currentRef.current = id;
+      setCurrentId(id);
+      if (from !== "panel") scrollPanelTo(id);
+      if (from !== "feed") scrollFeedTo(section);
+    },
+    [scrollPanelTo, scrollFeedTo],
   );
 
   const step = useCallback(
@@ -88,29 +152,85 @@ export function Presentation() {
     [goTo],
   );
 
+  /* ------------------------ follow the panel's scroll -------------------- */
+
+  const panelRaf = useRef(0);
+  const onPanelScroll = useCallback(() => {
+    if (panelGuard.check()) return;
+    cancelAnimationFrame(panelRaf.current);
+    panelRaf.current = requestAnimationFrame(() => {
+      const id = sectionFromPanel();
+      if (id && id !== currentRef.current) goTo(id, "panel");
+    });
+  }, [panelGuard, sectionFromPanel, goTo]);
+
+  // Mouse wheels and trackpads move the panel one section per gesture. On
+  // its own, scroll snapping would pull a small wheel tick back to where it
+  // started. Touch swipes are left to the native snapping.
+  useEffect(() => {
+    const p = panelRef.current;
+    if (!p) return;
+    let acc = 0;
+    let lockedUntil = 0;
+    let lastWheel = 0;
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return; // pinch zoom / sideways
+      const dir = e.deltaY > 0 ? 1 : -1;
+      // A section taller than the panel scrolls normally until its edge
+      const el = panelItems().find((x) => x.dataset.sectionId === currentRef.current);
+      if (el) {
+        const atEnd = p.scrollTop + p.clientHeight >= el.offsetTop + el.offsetHeight - 2;
+        const atStart = p.scrollTop <= el.offsetTop + 2;
+        if ((dir > 0 && !atEnd) || (dir < 0 && !atStart)) return;
+      }
+      e.preventDefault();
+      const now = performance.now();
+      const gap = now - lastWheel;
+      lastWheel = now;
+      // After a step, wait for the gesture (and trackpad momentum) to stop
+      if (now < lockedUntil || (lockedUntil && gap < 120)) {
+        lockedUntil = Math.max(lockedUntil, now);
+        acc = 0;
+        return;
+      }
+      lockedUntil = 0;
+      acc += e.deltaY;
+      if (Math.abs(acc) < 30) return;
+      acc = 0;
+      lockedUntil = now + 450;
+      step(dir);
+    };
+    p.addEventListener("wheel", onWheel, { passive: false });
+    return () => p.removeEventListener("wheel", onWheel);
+  }, [panelItems, step]);
+
   /* ------------------------ follow the feed's scroll --------------------- */
 
-  const syncFromScroll = useCallback(() => {
-    if (Date.now() < suppressUntil.current) return;
+  const syncFromFeed = useCallback(() => {
     const f = frame();
     if (!f) return;
+    let target: Section | undefined;
     if (f.win.scrollY < 40) {
-      setCurrentId(SECTIONS[0].id);
-      return;
+      target = SECTIONS[0];
+    } else {
+      // The post whose box covers the middle of the screen (or is nearest to it)
+      const mid = TOP_BAR + (f.win.innerHeight - TOP_BAR) / 2;
+      let best: { id: string; dist: number } | null = null;
+      articles(f.doc).forEach((el, i) => {
+        const r = el.getBoundingClientRect();
+        const dist = r.top <= mid && r.bottom >= mid ? 0 : Math.min(Math.abs(r.top - mid), Math.abs(r.bottom - mid));
+        const id = postIdOf(el, i);
+        if (id && (!best || dist < best.dist)) best = { id, dist };
+      });
+      const found = best as { id: string; dist: number } | null;
+      if (!found) return;
+      // Stay put if the current section already covers this post, so the
+      // next steps don't jump back to step 1 while their post is on screen.
+      const current = byId.get(currentRef.current);
+      target = current?.posts?.includes(found.id) ? current : sectionForPost(found.id);
     }
-    // The post whose box covers the middle of the screen (or is nearest to it)
-    const mid = TOP_BAR + (f.win.innerHeight - TOP_BAR) / 2;
-    let best: { id: string; dist: number } | null = null;
-    articles(f.doc).forEach((el, i) => {
-      const r = el.getBoundingClientRect();
-      const dist = r.top <= mid && r.bottom >= mid ? 0 : Math.min(Math.abs(r.top - mid), Math.abs(r.bottom - mid));
-      const id = postIdOf(el, i);
-      if (id && (!best || dist < best.dist)) best = { id, dist };
-    });
-    const found = best as { id: string; dist: number } | null;
-    const section = found ? sectionForPost(found.id) : undefined;
-    if (section) setCurrentId(section.id);
-  }, [frame, articles, postIdOf]);
+    if (target && target.id !== currentRef.current) goTo(target.id, "feed");
+  }, [frame, articles, postIdOf, goTo]);
 
   /* ------------------------------ keyboard ------------------------------ */
 
@@ -138,8 +258,6 @@ export function Presentation() {
 
   /* --------------------------- wire up the iframe ------------------------ */
 
-  const [frameLoads, setFrameLoads] = useState(0);
-
   useEffect(() => {
     // The iframe may finish loading before this component hydrates.
     const doc = frameRef.current?.contentDocument;
@@ -153,8 +271,9 @@ export function Presentation() {
 
     let raf = 0;
     const onScroll = () => {
+      if (feedGuard.check()) return;
       cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(syncFromScroll);
+      raf = requestAnimationFrame(syncFromFeed);
     };
 
     const onClick = (e: MouseEvent) => {
@@ -172,7 +291,7 @@ export function Presentation() {
         }
       }
       const future = futures[index];
-      if (future) setCurrentId(future.id);
+      if (future) goTo(future.id);
     };
 
     // Stories look tappable
@@ -190,7 +309,22 @@ export function Presentation() {
       doc.removeEventListener("click", onClick);
       doc.removeEventListener("keydown", onKey);
     };
-  }, [frame, frameLoads, syncFromScroll, onKey]);
+  }, [frame, frameLoads, syncFromFeed, onKey, goTo, feedGuard]);
+
+  // Highlight the active step on the feed's "next steps" post
+  useEffect(() => {
+    const doc = frame()?.doc;
+    if (!doc || frameLoads === 0) return;
+    const step = futures.findIndex((s) => s.id === currentId) + 1;
+    if (!step) return;
+    const style = doc.createElement("style");
+    style.textContent = `
+      [data-step-item] { opacity: .45; }
+      [data-step-item="${step}"] { opacity: 1; background: rgba(255,255,255,.25); }
+    `;
+    doc.head.appendChild(style);
+    return () => style.remove();
+  }, [frame, frameLoads, currentId]);
 
   /* ------------------------- scale phone to fit -------------------------- */
 
@@ -209,17 +343,8 @@ export function Presentation() {
 
   return (
     <div className="grid h-dvh grid-cols-[minmax(0,1fr)_auto] overflow-hidden bg-[#fafafa] text-[#0a0a0a] max-[900px]:h-auto max-[900px]:grid-cols-1 max-[900px]:overflow-visible">
-      <style>{`
-        @keyframes ucer-fade { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
-        .ucer-fade { animation: ucer-fade .35s ease both }
-        @media (prefers-reduced-motion: reduce) { .ucer-fade { animation: none } }
-      `}</style>
-
       {/* ------------------------------ Panel ------------------------------ */}
-      <section
-        aria-live="polite"
-        className="relative flex min-h-0 flex-col border-r border-[#efefef] bg-white py-8 pl-16 pr-14 [@media(max-height:800px)]:py-5 max-[900px]:border-r-0 max-[900px]:px-6"
-      >
+      <section className="relative flex min-h-0 flex-col border-r border-[#efefef] bg-white py-8 pl-16 pr-14 [@media(max-height:800px)]:py-5 max-[900px]:border-r-0 max-[900px]:px-6">
         <header className="mb-4 flex items-center gap-3 [@media(max-height:800px)]:mb-2">
           <Ring size={40}>
             <TeaIcon />
@@ -230,19 +355,32 @@ export function Presentation() {
           </div>
         </header>
 
-
-        <div className="mt-5 min-h-0 flex-1 overflow-y-auto pb-4 pr-2 [@media(max-height:800px)]:mt-3">
-          <div key={current.id} className="ucer-fade">
-            {current.kind === "intro" && <IntroView section={current} />}
-            {current.kind === "label" && <PostView section={current} />}
-            {current.kind === "future" && <StoryView section={current} />}
-          </div>
+        {/* Every section stacked, one screen each. Scroll snapping makes each
+            one click into place; scroll-snap-stop keeps a fast flick from
+            skipping past a section. */}
+        <div
+          ref={panelRef}
+          onScroll={onPanelScroll}
+          className="relative mt-5 min-h-0 flex-1 snap-y snap-mandatory overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [@media(max-height:800px)]:mt-3 max-[900px]:h-[75vh] max-[900px]:flex-none"
+        >
+          {SECTIONS.map((s) => (
+            <div
+              key={s.id}
+              data-section-id={s.id}
+              aria-current={s.id === currentId || undefined}
+              className="min-h-full snap-start snap-always pb-6 pr-2 pt-2"
+            >
+              {s.kind === "intro" && <IntroView section={s} />}
+              {s.kind === "label" && <PostView section={s} />}
+              {s.kind === "future" && <StoryView section={s} />}
+            </div>
+          ))}
         </div>
 
-        <ProgressRail currentId={currentId} onPick={goTo} />
+        <ProgressRail currentId={currentId} onPick={(id) => goTo(id)} />
 
         <footer className="mt-4 text-[13px] text-[#737373]">
-          Scroll the feed or use <Kbd>↑</Kbd> <Kbd>↓</Kbd>
+          Scroll either side or use <Kbd>↑</Kbd> <Kbd>↓</Kbd>
         </footer>
       </section>
 
