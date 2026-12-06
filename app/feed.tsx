@@ -127,7 +127,9 @@ function PostCard({ post, eager }: { post: Post; eager?: boolean }) {
         className="relative w-full select-none overflow-hidden bg-placeholder sm:rounded"
         onDoubleClick={likeFromMedia}
       >
-        {post.card ? (
+        {post.labelDesign ? (
+          <LabelDesign design={post.labelDesign} />
+        ) : post.card ? (
           <PostTextCard card={post.card} />
         ) : post.image ? (
           <Image
@@ -734,6 +736,66 @@ function StepsScroller({
   );
 }
 
+/* ------------------------------ Label designs ------------------------------ */
+
+// Proposed AI-label designs, one component per option.
+function LabelDesign({ design }: { design: NonNullable<Post["labelDesign"]> }) {
+  switch (design.option) {
+    case "corner-badge":
+      return <CornerBadgeDesign headline={design.headline} />;
+  }
+}
+
+// Option: a large "Made with AI" badge in the top-right corner. The badge
+// stays still; the motion is all in its icon: the big star gently swells
+// and the small star twinkles out of step with it.
+function CornerBadgeDesign({ headline }: { headline: string }) {
+  return (
+    <div
+      className="relative flex aspect-[4/5] w-full items-center justify-center px-8"
+      style={{
+        background:
+          "linear-gradient(180deg, #2b4fa3 0%, #142c6e 45%, #0a1a4a 100%)",
+      }}
+    >
+      <span className="absolute right-4 top-4 inline-flex items-center gap-2.5 rounded-full bg-white py-1.5 pl-1.5 pr-4 text-[15px] font-semibold text-[#0a1a4a] shadow-[0_6px_20px_-6px_rgba(0,0,0,0.5)]">
+        <AiBadgeIcon />
+        Made with AI
+      </span>
+      <p className="text-center text-[28px] font-bold leading-tight tracking-[-0.01em] text-white">
+        {headline}
+      </p>
+    </div>
+  );
+}
+
+// Three stars: the big one gently swells, the two small ones twinkle in turn.
+function AiBadgeIcon() {
+  return (
+    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-[#2b4fa3] ring-1 ring-[#2b4fa3]/20">
+      <svg
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        className="h-5 w-5 overflow-visible"
+        aria-hidden
+      >
+        <path
+          d="M10 2c.4 4.4 2.6 6.6 7 7-4.4.4-6.6 2.6-7 7-.4-4.4-2.6-6.6-7-7 4.4-.4 6.6-2.6 7-7Z"
+          className="origin-[10px_9px] animate-ai-star motion-reduce:animate-none"
+        />
+        <path
+          d="M18.5 13c.2 2.2 1.3 3.3 3.5 3.5-2.2.2-3.3 1.3-3.5 3.5-.2-2.2-1.3-3.3-3.5-3.5 2.2-.2 3.3-1.3 3.5-3.5Z"
+          className="origin-[18.5px_16.5px] animate-ai-twinkle motion-reduce:animate-none"
+        />
+        <path
+          d="M19.5 2c.14 1.57.93 2.36 2.5 2.5-1.57.14-2.36.93-2.5 2.5-.14-1.57-.93-2.36-2.5-2.5 1.57-.14 2.36-.93 2.5-2.5Z"
+          className="origin-[19.5px_4.5px] animate-ai-twinkle [animation-delay:-1.1s] motion-reduce:animate-none"
+        />
+      </svg>
+    </span>
+  );
+}
+
 /* ------------------------------ Post text card ----------------------------- */
 
 // Shown in place of a photo. Each row has data-step-item="N" so the
@@ -1054,7 +1116,11 @@ function SaveIcon() {
 }
 
 // Sized for the 12px subtitle line, so it skips the 24px Svg wrapper.
-function SparkleIcon() {
+function SparkleIcon({
+  className = "h-3 w-3 shrink-0",
+}: {
+  className?: string;
+}) {
   return (
     <svg
       viewBox="0 0 24 24"

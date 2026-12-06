@@ -28,6 +28,9 @@ export type Post = {
   // A post shows either a photo or a text card (used for "next steps").
   image?: { src: string; width: number; height: number; alt: string };
   card?: { title: string; items: string[] };
+  // A proposed AI-label design, shown in place of the photo. Each option is
+  // a component in feed.tsx (see LabelDesign).
+  labelDesign?: { option: "corner-badge"; headline: string };
   likes: number;
   caption: string;
   comments: Comment[];
@@ -70,6 +73,10 @@ const POST_INPUTS: PostInput[] = [
       alt: "A football coach in a rain-soaked cap points a finger while arguing with two referees on the sideline.",
     },
     likes: 24817,
+    labelDesign: {
+      option: "corner-badge",
+      headline: "Proposed new AI label to ensure visibility",
+    },
     comments: SPORTS_GAME_COMMENTS,
     commentCount: 1486,
   },

@@ -40,6 +40,8 @@ body {
 @theme {
   --animate-heart-pop: heart-pop 0.9s ease-out forwards;
   --animate-like-bump: like-bump 0.35s ease-out;
+  --animate-ai-star: ai-star 4s ease-in-out infinite;
+  --animate-ai-twinkle: ai-twinkle 2.2s ease-in-out infinite;
 
   @keyframes heart-pop {
     0% { opacity: 0; transform: scale(0.2); }
@@ -47,6 +49,20 @@ body {
     30% { transform: scale(0.95); }
     45%, 75% { opacity: 0.95; transform: scale(1); }
     100% { opacity: 0; transform: scale(1) translateY(-12px); }
+  }
+
+  /* "Made with AI" corner badge icon */
+  @keyframes ai-star {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.12); }
+  }
+
+  /* Fades almost out, then pops back a little larger before settling */
+  @keyframes ai-twinkle {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    40% { opacity: 0.1; transform: scale(0.3); }
+    65% { opacity: 1; transform: scale(1.3); }
+    80% { transform: scale(1); }
   }
 
   @keyframes like-bump {
