@@ -260,7 +260,7 @@ function PostCard({ post, eager }: { post: Post; eager?: boolean }) {
 
         <p className="mt-1 break-words">
           <span className="mr-1 font-semibold">{post.username}</span>
-          {post.caption}
+          <Caption text={post.caption} />
         </p>
 
         {COMMENTS_ACTIVE && commentCount > previewComments.length && (
@@ -567,7 +567,7 @@ function CommentsSheet({
             <Avatar size={32} src={post.avatar} />
             <p className="min-w-0 flex-1 break-words">
               <span className="mr-1 font-semibold">{post.username}</span>
-              {post.caption}
+              <Caption text={post.caption} />
               <span className="mt-1 block text-xs text-muted">
                 {post.postedAgo}
               </span>
@@ -1692,5 +1692,25 @@ function CloseIcon() {
     <Svg>
       <path d="M6 6l12 12M18 6 6 18" />
     </Svg>
+  );
+}
+
+// A caption with its links made clickable. Links open in a new tab, so the
+// feed (which runs inside the presentation) stays put.
+function Caption({ text }: { text: string }) {
+  return text.split(/(https?:\/\/\S+)/).map((part, i) =>
+    i % 2 ? (
+      <a
+        key={i}
+        href={part}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="break-all text-[#0095f6] hover:underline"
+      >
+        {part.replace(/^https?:\/\//, "")}
+      </a>
+    ) : (
+      part
+    ),
   );
 }

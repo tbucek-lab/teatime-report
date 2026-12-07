@@ -82,12 +82,44 @@ export const SUGGESTIONS = [
   { username: "aliquip_ea", reason: "Suggested for you" },
 ];
 
+// Extras for home and methods posts:
+//   image   – a photo. A post without one shows its section's title on the
+//             deep blue design instead.
+//   caption – replaces the caption taken from its section. Links in a
+//             caption are clickable.
+const INFO_POSTS: Record<string, Partial<PostInput>> = {
+  "problem-statement": {
+    image: {
+      src: "/posts/problem-statement.png",
+      width: 1080,
+      height: 1380,
+      alt: 'An Instagram post of a woman at a rooftop table at sunset, with the small "Made with AI" line under the username marked "Current AI Label".',
+    },
+  },
+  "method-1": {
+    caption:
+      "Find a link to our interactive Instagram prototype here: https://insta-gram-two.vercel.app/",
+    image: {
+      src: "/posts/how-we-studied-it.png",
+      width: 1080,
+      height: 1380,
+      alt: "Screenshots of the mock Instagram feed used in the study, tilted at an angle: a rooftop portrait labeled Made with AI, a bowl of udon, and a giant koi fish in the sky over a Tokyo street.",
+    },
+  },
+};
+
 const POST_INPUTS: PostInput[] = [
   // Home and methods posts: one per "info" section in sections.ts, which
   // supplies everything else
   ...SECTIONS.filter((s) => s.kind === "info")
     .flatMap((s) => s.posts ?? [])
-    .map((id): PostInput => ({ id, postedAgo: "1d", likes: 0, comments: [] })),
+    .map((id): PostInput => ({
+      id,
+      postedAgo: "1d",
+      likes: 0,
+      comments: [],
+      ...INFO_POSTS[id],
+    })),
   {
     id: "sports-game",
     postedAgo: "2h",
@@ -209,8 +241,10 @@ const POST_INPUTS: PostInput[] = [
 // Home and methods posts ("info" sections):
 //   username = team_tea_time, avatar = the teacup
 //   location = the part of the tag after " · ", or the whole tag
-//   caption  = the section's lede (or its title, if the lede is empty)
-//   headline = the section's title, on the deep blue design
+//   caption  = the section's lede (or its title, if the lede is empty),
+//              unless INFO_POSTS gives one
+//   headline = the section's title, on the deep blue design (unless the
+//              post has a photo in INFO_POSTS)
 const INSIGHTS = SECTIONS.filter((s) => s.kind === "label");
 
 function fromSection(post: PostInput): Post {
@@ -225,11 +259,12 @@ function fromSection(post: PostInput): Post {
       username: "team_tea_time",
       avatar: TEACUP,
       location: category,
-      caption: section.lede || section.title,
-      labelDesign: post.labelDesign ?? {
-        option: "headline",
-        headline: section.title,
-      },
+      caption: post.caption ?? (section.lede || section.title),
+      labelDesign:
+        post.labelDesign ??
+        (post.image
+          ? undefined
+          : { option: "headline", headline: section.title }),
     };
   }
 
