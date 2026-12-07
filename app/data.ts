@@ -54,8 +54,11 @@ export type Post = {
 
 // Insight posts leave out username, location and caption: they come from
 // the post's insight in sections.ts (see withInsight below).
-type PostInput = Omit<Post, "username" | "caption"> &
-  Partial<Pick<Post, "username" | "caption">>;
+type PostInput = Omit<Post, "username" | "caption" | "avatar"> &
+  Partial<Pick<Post, "username" | "caption" | "avatar">>;
+
+// Team Tea Time's teacup, used for the team's post and the insight posts.
+export const TEACUP = "/avatars/teacup.png";
 
 export const CURRENT_USER = "lorem_ipsum";
 
@@ -78,7 +81,6 @@ export const SUGGESTIONS = [
 const POST_INPUTS: PostInput[] = [
   {
     id: "sports-game",
-    avatar: "/avatars/sports-game.jpg",
     postedAgo: "2h",
     image: {
       src: "/posts/sports-game.jpg",
@@ -96,7 +98,6 @@ const POST_INPUTS: PostInput[] = [
   },
   {
     id: "wedding",
-    avatar: "/avatars/wedding.jpg",
     labelDesign: {
       option: "filter-toggle",
       headline: "Filter out AI content?",
@@ -113,7 +114,6 @@ const POST_INPUTS: PostInput[] = [
   },
   {
     id: "rooftop",
-    avatar: "/avatars/rooftop.jpg",
     labelDesign: {
       option: "info-badge",
       headline: "AI label has more information",
@@ -134,7 +134,6 @@ const POST_INPUTS: PostInput[] = [
   },
   {
     id: "flying-fish",
-    avatar: "/avatars/flying-fish.jpg",
     labelDesign: {
       option: "share-reminder",
       headline: "A reminder that AI was used when sharing posts.",
@@ -155,7 +154,6 @@ const POST_INPUTS: PostInput[] = [
   },
   {
     id: "floating-island",
-    avatar: "/avatars/floating-island.jpg",
     labelDesign: {
       option: "blur-gate",
       headline: "A more prominent label on high stakes content.",
@@ -178,8 +176,8 @@ const POST_INPUTS: PostInput[] = [
     // One post for all the next steps. It stays on screen while the panel
     // moves through them, and the active step is highlighted.
     id: "next-steps",
-    username: "teamteatime",
-    avatar: "",
+    username: "team_tea_time",
+    avatar: TEACUP,
     postedAgo: "Just now",
     card: {
       title: "Next steps",
@@ -194,6 +192,7 @@ const POST_INPUTS: PostInput[] = [
 
 // Insight posts follow one pattern, all taken from sections.ts:
 //   username = insight_N   (N = the insight's number)
+//   avatar   = the teacup
 //   location = its category, e.g. "Visibility" from "Insight 1 · Visibility"
 //   caption  = its recommendation
 const INSIGHTS = SECTIONS.filter((s) => s.kind === "label");
@@ -205,12 +204,14 @@ function withInsight(post: PostInput): Post {
       ...post,
       username: post.username ?? "",
       caption: post.caption ?? "",
+      avatar: post.avatar ?? "",
     };
   }
   const insight = INSIGHTS[i];
   return {
     ...post,
     username: `insight_${i + 1}`,
+    avatar: TEACUP,
     location: insight.tag.split(" · ")[1] ?? insight.tag,
     caption: insight.recommendation ?? "",
   };

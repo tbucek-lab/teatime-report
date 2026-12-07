@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { POSTS } from "../data";
+import Image from "next/image";
+import { POSTS, TEACUP } from "../data";
 import { SECTIONS, type Section } from "./sections";
 
 // Layout: info panel on the left, the feed (/feed) in a phone frame on the
@@ -382,10 +383,10 @@ export function Presentation() {
       <section className="relative flex min-h-0 flex-col border-r border-[#efefef] bg-white py-8 pl-16 pr-14 [@media(max-height:800px)]:py-5 max-[900px]:border-r-0 max-[900px]:px-6">
         <header className="mb-4 flex items-center gap-3 [@media(max-height:800px)]:mb-2">
           <Ring size={40}>
-            <TeaIcon />
+            <Image src={TEACUP} width={36} height={36} alt="" className="h-full w-full rounded-full object-cover" />
           </Ring>
           <div className="leading-tight">
-            <div className="text-[15px] font-semibold">teamteatime</div>
+            <div className="text-[15px] font-semibold">team_tea_time</div>
             <div className="text-[13px] text-[#737373]">UCRE · AI Labeling · Tea Time</div>
           </div>
         </header>
@@ -667,25 +668,6 @@ function ProgressRail({
         );
       })}
     </nav>
-  );
-}
-
-function TeaIcon({ className = "h-5 w-5" }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.8}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden
-    >
-      <path d="M4 10h12v4a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5v-4Z" />
-      <path d="M16 11h1.5a2.5 2.5 0 0 1 0 5H16" />
-      <path d="M8 3c0 1 1 1.5 1 2.5S8 7 8 7M12 3c0 1 1 1.5 1 2.5S12 7 12 7" />
-    </svg>
   );
 }
 
