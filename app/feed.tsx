@@ -4,6 +4,7 @@ import Image from "next/image";
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
@@ -14,9 +15,11 @@ import {
   POSTS,
   STORIES,
   SUGGESTIONS,
+  TEACUP,
   type Comment,
   type Post,
 } from "./data";
+import type { PageId } from "./_presentation/sections";
 import { countComments } from "./comments/build";
 
 // Only liking is wired up. Every other control is visual only for now.
@@ -25,18 +28,49 @@ import { countComments } from "./comments/build";
 // comments are previewed under posts. Set to true to bring them back.
 const COMMENTS_ACTIVE = false;
 
+// The feed has three pages, switched with the bottom bar. The presentation
+// around it follows along through two window events:
+//   "feed:page"     – sent here when the bottom bar changes the page
+//   "feed:set-page" – received from the presentation to change the page
 export function Feed() {
+  const [page, setPage] = useState<PageId>("home");
+
+  // A new page starts at the top
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+    document.documentElement.dataset.page = page;
+  }, [page]);
+
+  useEffect(() => {
+    const onSetPage = (e: Event) => setPage((e as CustomEvent<PageId>).detail);
+    window.addEventListener("feed:set-page", onSetPage);
+    return () => window.removeEventListener("feed:set-page", onSetPage);
+  }, []);
+
+  function navigate(next: PageId) {
+    if (next === page) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    setPage(next);
+    window.dispatchEvent(new CustomEvent("feed:page", { detail: next }));
+  }
+
+  const posts = POSTS.filter((p) => p.page === page);
+
   return (
     <div className="min-h-full bg-surface text-foreground text-sm">
       <SideNav />
-      <MobileTopBar />
+      <MobileTopBar page={page} />
 
       <div className="md:pl-[72px] lg:pl-[244px]">
         <div className="mx-auto flex max-w-[1015px] justify-center gap-16 px-0 pb-16 pt-14 sm:px-4 md:pb-8 md:pt-8">
           <main className="w-full max-w-[470px]">
+            {/* On every page. Tapping a story opens its next step on the
+                insights page (see the presentation). */}
             <Stories />
             <div className="mt-4 flex flex-col">
-              {POSTS.map((post, i) =>
+              {posts.map((post, i) =>
                 post.card ? (
                   <StepsScroller key={post.id} steps={post.card.items.length}>
                     <PostCard post={post} />
@@ -51,7 +85,7 @@ export function Feed() {
         </div>
       </div>
 
-      <MobileBottomNav />
+      <MobileBottomNav page={page} onNavigate={navigate} />
     </div>
   );
 }
@@ -768,6 +802,7 @@ function LabelDesign({ design }: { design: NonNullable<Post["labelDesign"]> }) {
     case "filter-toggle":
       return <FilterToggleDesign headline={design.headline} />;
     case "share-reminder":
+    case "headline":
       return <HeadlineDesign headline={design.headline} />;
     case "blur-gate":
       return (
@@ -1221,7 +1256,7 @@ function Stories() {
   return (
     // Five stories that always fit across the row; first and last name
     // stack on two lines so long names show in full.
-    <div className="flex justify-between gap-1 px-3 py-3 sm:px-0">
+    <div data-stories className="flex justify-between gap-1 px-3 py-3 sm:px-0">
       {STORIES.map(({ name, avatar }) => {
         const [first, ...rest] = name.split(" ");
         return (
@@ -1342,31 +1377,92 @@ function NavRow({
   );
 }
 
-function MobileTopBar() {
+// The top bar changes with the page, like Instagram's: the logo on Home, a
+// search field on Search, and the handle on Profile.
+function MobileTopBar({ page }: { page: PageId }) {
   return (
-    <header className="fixed inset-x-0 top-0 z-20 flex h-14 items-center justify-between border-b border-line bg-surface px-4 md:hidden">
-      <span className="text-2xl font-semibold italic tracking-tight">
-        Instagram
-      </span>
-      <div className="flex items-center gap-1">
-        <IconButton label="Notifications">
-          <HeartIcon />
-        </IconButton>
-        <IconButton label="Messages">
-          <MessagesIcon />
-        </IconButton>
-      </div>
+    <header className="fixed inset-x-0 top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-line bg-surface px-4 md:hidden">
+      {page === "home" && (
+        <>
+          <span className="text-2xl font-semibold italic tracking-tight">
+            Instagram
+          </span>
+          <div className="flex items-center gap-1">
+            <IconButton label="Notifications">
+              <HeartIcon />
+            </IconButton>
+            <IconButton label="Messages">
+              <MessagesIcon />
+            </IconButton>
+          </div>
+        </>
+      )}
+      {page === "methods" && (
+        <div className="flex h-9 flex-1 items-center gap-2 rounded-lg bg-placeholder px-3 text-muted">
+          <SearchIcon />
+          <span>Research methods</span>
+        </div>
+      )}
+      {page === "insights" && (
+        <>
+          <span className="text-xl font-bold tracking-tight">
+            team_tea_time
+          </span>
+          <IconButton label="Menu">
+            <MenuIcon />
+          </IconButton>
+        </>
+      )}
     </header>
   );
 }
 
-function MobileBottomNav() {
+// Three tabs: Home (problem statement and research questions), Search
+// (research methods) and Profile (insights). The active tab's icon is
+// filled; the profile picture gets a ring.
+function MobileBottomNav({
+  page,
+  onNavigate,
+}: {
+  page: PageId;
+  onNavigate: (page: PageId) => void;
+}) {
+  const tabs: { page: PageId; label: string; icon: ReactNode }[] = [
+    {
+      page: "home",
+      label: "Home",
+      icon: <HomeIcon filled={page === "home"} />,
+    },
+    {
+      page: "methods",
+      label: "Search",
+      icon: <SearchIcon bold={page === "methods"} />,
+    },
+    {
+      page: "insights",
+      label: "Profile",
+      icon: (
+        <span
+          className={`flex rounded-full p-[1.5px] ${page === "insights" ? "ring-2 ring-foreground" : ""}`}
+        >
+          <Avatar size={24} src={TEACUP} />
+        </span>
+      ),
+    },
+  ];
   return (
     <nav className="fixed inset-x-0 bottom-0 z-20 flex h-12 items-center justify-around border-t border-line bg-surface md:hidden">
-      {NAV_ITEMS.filter((i) => i.mobile).map((item) => (
-        <IconButton key={item.label} label={item.label}>
-          {item.icon}
-        </IconButton>
+      {tabs.map((tab) => (
+        <button
+          key={tab.page}
+          type="button"
+          aria-label={tab.label}
+          aria-current={tab.page === page ? "page" : undefined}
+          onClick={() => onNavigate(tab.page)}
+          className="flex items-center justify-center p-2"
+        >
+          {tab.icon}
+        </button>
       ))}
     </nav>
   );
@@ -1526,17 +1622,20 @@ function MoreIcon() {
   );
 }
 
-function HomeIcon() {
+function HomeIcon({ filled = false }: { filled?: boolean }) {
   return (
     <Svg>
-      <path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3Z" />
+      <path
+        d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3Z"
+        fill={filled ? "currentColor" : "none"}
+      />
     </Svg>
   );
 }
 
-function SearchIcon() {
+function SearchIcon({ bold = false }: { bold?: boolean }) {
   return (
-    <Svg>
+    <Svg className={bold ? "[stroke-width:3]" : ""}>
       <circle cx="10.5" cy="10.5" r="7.5" />
       <path d="m16 16 6 6" />
     </Svg>

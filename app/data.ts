@@ -3,7 +3,7 @@ import { FLYING_FISH_COMMENTS } from "./comments/flying-fish";
 import { ROOFTOP_COMMENTS } from "./comments/rooftop";
 import { SPORTS_GAME_COMMENTS } from "./comments/sports-game";
 import { WEDDING_COMMENTS } from "./comments/wedding";
-import { SECTIONS } from "./_presentation/sections";
+import { SECTIONS, type PageId } from "./_presentation/sections";
 
 // Posts come from the designs in /mockups. Stories and suggestions are
 // still placeholder content.
@@ -19,6 +19,8 @@ export type Comment = {
 
 export type Post = {
   id: string;
+  // Which phone page the post is on. Comes from its section in sections.ts.
+  page: PageId;
   username: string;
   avatar: string;
   // Shows a "Made with AI" label that takes turns with the location.
@@ -36,7 +38,8 @@ export type Post = {
       | "filter-toggle"
       | "info-badge"
       | "share-reminder"
-      | "blur-gate";
+      | "blur-gate"
+      | "headline";
     headline: string;
     // For "info-badge": what the popup says when the label is clicked.
     // For "blur-gate": title is the statement shown over the blur.
@@ -52,9 +55,10 @@ export type Post = {
   shareConfirm?: { title: string; body: string };
 };
 
-// Insight posts leave out username, location and caption: they come from
-// the post's insight in sections.ts (see withInsight below).
-type PostInput = Omit<Post, "username" | "caption" | "avatar"> &
+// Posts leave out what their section in sections.ts supplies (see
+// fromSection below): page always, and username, avatar and caption for
+// insight, home and methods posts.
+type PostInput = Omit<Post, "page" | "username" | "caption" | "avatar"> &
   Partial<Pick<Post, "username" | "caption" | "avatar">>;
 
 // Team Tea Time's teacup, used for the team's post and the insight posts.
@@ -79,6 +83,11 @@ export const SUGGESTIONS = [
 ];
 
 const POST_INPUTS: PostInput[] = [
+  // Home and methods posts: one per "info" section in sections.ts, which
+  // supplies everything else
+  ...SECTIONS.filter((s) => s.kind === "info")
+    .flatMap((s) => s.posts ?? [])
+    .map((id): PostInput => ({ id, postedAgo: "1d", likes: 0, comments: [] })),
   {
     id: "sports-game",
     postedAgo: "2h",
@@ -190,18 +199,45 @@ const POST_INPUTS: PostInput[] = [
   },
 ];
 
-// Insight posts follow one pattern, all taken from sections.ts:
+// Posts follow their section in sections.ts:
+//   page     = the section's page
+// Insight posts:
 //   username = insight_N   (N = the insight's number)
 //   avatar   = the teacup
 //   location = its category, e.g. "Visibility" from "Insight 1 · Visibility"
 //   caption  = its recommendation
+// Home and methods posts ("info" sections):
+//   username = team_tea_time, avatar = the teacup
+//   location = the part of the tag after " · ", or the whole tag
+//   caption  = the section's lede (or its title, if the lede is empty)
+//   headline = the section's title, on the deep blue design
 const INSIGHTS = SECTIONS.filter((s) => s.kind === "label");
 
-function withInsight(post: PostInput): Post {
+function fromSection(post: PostInput): Post {
+  const section = SECTIONS.find((s) => s.posts?.includes(post.id));
+  const page = section?.page ?? "insights";
+  const category = section?.tag.split(" · ").at(-1) ?? "";
+
+  if (section?.kind === "info") {
+    return {
+      ...post,
+      page,
+      username: "team_tea_time",
+      avatar: TEACUP,
+      location: category,
+      caption: section.lede || section.title,
+      labelDesign: post.labelDesign ?? {
+        option: "headline",
+        headline: section.title,
+      },
+    };
+  }
+
   const i = INSIGHTS.findIndex((s) => s.posts?.includes(post.id));
   if (i < 0) {
     return {
       ...post,
+      page,
       username: post.username ?? "",
       caption: post.caption ?? "",
       avatar: post.avatar ?? "",
@@ -210,11 +246,12 @@ function withInsight(post: PostInput): Post {
   const insight = INSIGHTS[i];
   return {
     ...post,
+    page,
     username: `insight_${i + 1}`,
     avatar: TEACUP,
-    location: insight.tag.split(" · ")[1] ?? insight.tag,
+    location: category,
     caption: insight.recommendation ?? "",
   };
 }
 
-export const POSTS: Post[] = POST_INPUTS.map(withInsight);
+export const POSTS: Post[] = POST_INPUTS.map(fromSection);

@@ -1,19 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
-import { POSTS, TEACUP } from "../data";
-import { SECTIONS, type Section } from "./sections";
+import { TEACUP } from "../data";
+import { SECTIONS, firstSection, type PageId, type Section } from "./sections";
 
 // Layout: info panel on the left, the feed (/feed) in a phone frame on the
 // right. The feed runs in an iframe so it renders its real mobile layout and
 // its fixed navs / comment sheets stay inside the phone.
 //
 // The panel follows the feed without the feed knowing about it:
-//  - Posts: each <article> in the feed is matched to a post id, using
-//    data-post-id if present, otherwise its position in POSTS.
-//  - Stories: tapping the Nth story shows the Nth "future" section. A story
-//    element can also opt in explicitly with data-story-index="N".
+//  - Posts: each <article> in the feed is matched to a post id by its
+//    data-post-id.
+//  - Pages: the feed's bottom bar switches between three pages. The feed
+//    sends "feed:page" when that happens, and the panel shows that page's
+//    sections. Going past a page's last section (scroll, arrow keys) sends
+//    "feed:set-page" to move the feed to the next page.
+//  - Stories: tapping the Nth story (in the row marked data-stories) shows
+//    the Nth "future" section. A story element can also opt in explicitly
+//    with data-story-index="N".
 //  - The panel scrolls too: it holds every section, one screen each, with
 //    scroll snapping. Scrolling either side moves the other to match.
 
@@ -57,6 +62,11 @@ function useScrollGuard() {
 
 export function Presentation() {
   const [currentId, setCurrentId] = useState(SECTIONS[0].id);
+  const [page, setPage] = useState<PageId>(SECTIONS[0].page);
+  const pageRef = useRef(page);
+  // After a page change: the section to scroll both sides to once the new
+  // page has rendered, and whether the feed is already in place.
+  const pendingRef = useRef<{ id: string; feedDone: boolean } | null>(null);
   const [frameLoads, setFrameLoads] = useState(0);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -76,9 +86,7 @@ export function Presentation() {
     return Array.from(doc.querySelectorAll<HTMLElement>("main article"));
   }, []);
 
-  const postIdOf = useCallback((el: HTMLElement, index: number) => {
-    return el.dataset.postId ?? POSTS[index]?.id;
-  }, []);
+  const postIdOf = useCallback((el: HTMLElement) => el.dataset.postId, []);
 
   // For a post that is scrolled through in steps (see StepsScroller in the
   // feed): the scroll range it sticks for and how many steps it has.
@@ -104,7 +112,7 @@ export function Presentation() {
       if (section.kind !== "intro") {
         if (!section.posts?.length) return;
         const target = articles(f.doc).find(
-          (el, i) => postIdOf(el, i) === section.posts![0],
+          (el) => postIdOf(el) === section.posts![0],
         );
         if (!target) return;
         const range = stepsRange(target);
@@ -156,18 +164,77 @@ export function Presentation() {
 
   /* ------------------------------ navigation ---------------------------- */
 
+  // Switch the panel to another page, then scroll both sides to `id` once
+  // it has rendered (see the effect on `page` below).
+  const showPage = useCallback(
+    (next: PageId, id: string, feedDone: boolean) => {
+      pageRef.current = next;
+      currentRef.current = id;
+      pendingRef.current = { id, feedDone };
+      feedGuard.start();
+      panelGuard.start();
+      setPage(next);
+      setCurrentId(id);
+    },
+    [feedGuard, panelGuard],
+  );
+
   // `from` is the side the user moved; the other side follows.
   const goTo = useCallback(
     (id: string, from?: "panel" | "feed") => {
       const section = byId.get(id);
       if (!section) return;
+      if (section.page !== pageRef.current) {
+        // Tell the feed to change page too
+        const win = frameRef.current?.contentWindow;
+        win?.dispatchEvent(new CustomEvent("feed:set-page", { detail: section.page }));
+        showPage(section.page, id, false);
+        return;
+      }
       currentRef.current = id;
       setCurrentId(id);
       if (from !== "panel") scrollPanelTo(id);
       if (from !== "feed") scrollFeedTo(section);
     },
-    [scrollPanelTo, scrollFeedTo],
+    [scrollPanelTo, scrollFeedTo, showPage],
   );
+
+  // The panel has just swapped to a new page's sections: put it on the
+  // target section before it paints, so its old scroll position is never
+  // read as a scroll to some other section.
+  useLayoutEffect(() => {
+    const pending = pendingRef.current;
+    const p = panelRef.current;
+    if (!pending || !p) return;
+    const el = panelItems().find((e) => e.dataset.sectionId === pending.id);
+    panelGuard.start();
+    p.scrollTop = el?.offsetTop ?? 0;
+  }, [page, panelItems, panelGuard]);
+
+  // Then scroll the feed to the section's post. The feed marks its page on
+  // <html data-page>, so wait for that first.
+  useEffect(() => {
+    const pending = pendingRef.current;
+    const section = pending && byId.get(pending.id);
+    if (!pending || !section) return;
+    let raf = 0;
+    let frames = 0;
+    const tick = () => {
+      const doc = frameRef.current?.contentDocument;
+      const feedReady = pending.feedDone || doc?.documentElement.dataset.page === section.page;
+      // Give up waiting on the feed after about a second
+      if (!feedReady && frames++ < 60) {
+        raf = requestAnimationFrame(tick);
+        return;
+      }
+      raf = requestAnimationFrame(() => {
+        pendingRef.current = null;
+        if (!pending.feedDone) scrollFeedTo(section);
+      });
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [page, scrollFeedTo]);
 
   const step = useCallback(
     (dir: 1 | -1) => {
@@ -237,15 +304,15 @@ export function Presentation() {
     if (!f) return;
     let target: Section | undefined;
     if (f.win.scrollY < 40) {
-      target = SECTIONS[0];
+      target = firstSection(pageRef.current);
     } else {
       // The post whose box covers the middle of the screen (or is nearest to it)
       const mid = TOP_BAR + (f.win.innerHeight - TOP_BAR) / 2;
       let best: { id: string; el: HTMLElement; dist: number } | null = null;
-      articles(f.doc).forEach((el, i) => {
+      articles(f.doc).forEach((el) => {
         const r = el.getBoundingClientRect();
         const dist = r.top <= mid && r.bottom >= mid ? 0 : Math.min(Math.abs(r.top - mid), Math.abs(r.bottom - mid));
-        const id = postIdOf(el, i);
+        const id = postIdOf(el);
         if (id && (!best || dist < best.dist)) best = { id, el, dist };
       });
       const found = best as { id: string; el: HTMLElement; dist: number } | null;
@@ -318,9 +385,9 @@ export function Presentation() {
       // Explicit opt-in
       const tagged = el.closest<HTMLElement>("[data-story-index]");
       let index = tagged ? Number(tagged.dataset.storyIndex) : -1;
-      // Otherwise: the stories row is the first child of <main>
+      // Otherwise: the item's position in the stories row
       if (index < 0) {
-        const row = doc.querySelector("main > :first-child");
+        const row = doc.querySelector("[data-stories]");
         if (row && row.contains(el) && row !== el) {
           const item = Array.from(row.children).find((c) => c.contains(el));
           if (item) index = Array.from(row.children).indexOf(item);
@@ -332,20 +399,28 @@ export function Presentation() {
 
     // Stories look tappable
     const style = doc.createElement("style");
-    style.textContent = `main > :first-child > * { cursor: pointer; }`;
+    style.textContent = `[data-stories] > * { cursor: pointer; }`;
     doc.head.appendChild(style);
 
+    // The feed's bottom bar changed the page: show its first section
+    const onFeedPage = (e: Event) => {
+      const next = (e as CustomEvent<PageId>).detail;
+      showPage(next, firstSection(next).id, true);
+    };
+
     win.addEventListener("scroll", onScroll, { passive: true });
+    win.addEventListener("feed:page", onFeedPage);
     doc.addEventListener("click", onClick);
     doc.addEventListener("keydown", onKey);
     return () => {
       cancelAnimationFrame(raf);
       style.remove();
       win.removeEventListener("scroll", onScroll);
+      win.removeEventListener("feed:page", onFeedPage);
       doc.removeEventListener("click", onClick);
       doc.removeEventListener("keydown", onKey);
     };
-  }, [frame, frameLoads, syncFromFeed, onKey, goTo, feedGuard]);
+  }, [frame, frameLoads, syncFromFeed, onKey, goTo, feedGuard, showPage]);
 
   // Highlight the active step on the feed's "next steps" post
   useEffect(() => {
@@ -399,7 +474,7 @@ export function Presentation() {
           onScroll={onPanelScroll}
           className="relative mt-5 min-h-0 flex-1 snap-y snap-mandatory overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [@media(max-height:800px)]:mt-3 max-[900px]:h-[75vh] max-[900px]:flex-none"
         >
-          {SECTIONS.map((s) => (
+          {SECTIONS.filter((s) => s.page === page).map((s) => (
             <div
               key={s.id}
               data-section-id={s.id}
@@ -407,16 +482,16 @@ export function Presentation() {
               className="min-h-full snap-start snap-always pb-6 pr-2 pt-2"
             >
               {s.kind === "intro" && <IntroView section={s} />}
-              {s.kind === "label" && <PostView section={s} />}
+              {(s.kind === "label" || s.kind === "info") && <PostView section={s} />}
               {s.kind === "future" && <StoryView section={s} />}
             </div>
           ))}
         </div>
 
-        <ProgressRail currentId={currentId} onPick={(id) => goTo(id)} />
+        <ProgressRail page={page} currentId={currentId} onPick={(id) => goTo(id)} />
 
         <footer className="mt-4 text-[13px] text-[#737373]">
-          Scroll either side or use <Kbd>↑</Kbd> <Kbd>↓</Kbd>
+          Scroll either side or use <Kbd>↑</Kbd> <Kbd>↓</Kbd> · Switch pages with the phone&apos;s bottom bar
         </footer>
       </section>
 
@@ -486,11 +561,25 @@ function PostView({ section }: { section: Section }) {
   return (
     <article className="max-w-[52em]">
       <div className="mb-3 text-[13px] font-semibold uppercase tracking-[0.08em] text-[#737373]">
-        {label} <span className="text-[#c7c7c7]">·</span> {topic}
+        {label}
+        {topic && (
+          <>
+            {" "}
+            <span className="text-[#c7c7c7]">·</span> {topic}
+          </>
+        )}
       </div>
 
+      {section.stats && (
+        <div className="mb-4 flex flex-wrap gap-x-8 gap-y-2">
+          {section.stats.map((st) => (
+            <Stat key={st.label} value={st.value} label={st.label} />
+          ))}
+        </div>
+      )}
+
       <Title>{section.title}</Title>
-      <Lede>{section.lede}</Lede>
+      {section.lede && <Lede>{section.lede}</Lede>}
 
       {section.recommendation && (
         <div className="mb-4 rounded-2xl p-[1.5px]" style={{ background: IG_GRADIENT }}>
@@ -629,24 +718,28 @@ function Ring({ size, children }: { size: number; children: React.ReactNode }) {
   );
 }
 
-// Small grey dots down the right edge of the panel, one per section.
-// Filled = viewed so far (up to the current section), hollow = still ahead.
+// Small grey dots down the right edge of the panel, one per section of the
+// current page. Filled = viewed so far (up to the current section), hollow =
+// still ahead.
 function ProgressRail({
+  page,
   currentId,
   onPick,
 }: {
+  page: PageId;
   currentId: string;
   onPick: (id: string) => void;
 }) {
-  const currentIndex = SECTIONS.findIndex((s) => s.id === currentId);
+  const sections = SECTIONS.filter((s) => s.page === page);
+  const currentIndex = sections.findIndex((s) => s.id === currentId);
   return (
     <nav
       aria-label="Sections"
       className="absolute right-6 top-1/2 flex -translate-y-1/2 flex-col items-center max-[900px]:hidden"
     >
-      {SECTIONS.map((s, i) => {
+      {sections.map((s, i) => {
         const filled = i <= currentIndex;
-        const firstFuture = s.kind === "future" && SECTIONS[i - 1]?.kind !== "future";
+        const firstFuture = s.kind === "future" && sections[i - 1]?.kind !== "future";
         return (
           <button
             key={s.id}
