@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Image from "next/image";
 import { TEACUP } from "../data";
 import { SECTIONS, firstSection, type PageId, type Section } from "./sections";
@@ -21,6 +28,8 @@ import { SECTIONS, firstSection, type PageId, type Section } from "./sections";
 //    with data-story-index="N".
 //  - The panel scrolls too: it holds every section, one screen each, with
 //    scroll snapping. Scrolling either side moves the other to match.
+//  - Zoom: the feed sends "feed:zoom" when a zoomable photo is clicked, and
+//    the photo opens full size over the whole page (see Lightbox).
 
 const PHONE_W = 390;
 const PHONE_H = 844;
@@ -73,6 +82,12 @@ export function Presentation() {
   const currentRef = useRef(currentId);
   const feedGuard = useScrollGuard();
   const panelGuard = useScrollGuard();
+  // The photo open in the Lightbox, if any. The ref lets key handlers see it.
+  const [zoom, setZoom] = useState<ZoomImage | null>(null);
+  const zoomRef = useRef(zoom);
+  useEffect(() => {
+    zoomRef.current = zoom;
+  }, [zoom]);
 
   /* ---------------------------- feed helpers ---------------------------- */
 
@@ -98,7 +113,10 @@ export function Presentation() {
       if (!f || !wrap || !sticky) return null;
       const start = wrap.getBoundingClientRect().top + f.win.scrollY - TOP_BAR;
       const maxScroll = f.doc.documentElement.scrollHeight - f.win.innerHeight;
-      const end = Math.max(start, Math.min(start + wrap.offsetHeight - sticky.offsetHeight, maxScroll));
+      const end = Math.max(
+        start,
+        Math.min(start + wrap.offsetHeight - sticky.offsetHeight, maxScroll),
+      );
       return { start, end, steps: Number(wrap.dataset.steps) || 1 };
     },
     [frame],
@@ -118,12 +136,15 @@ export function Presentation() {
         const range = stepsRange(target);
         if (range) {
           // The k-th section on this post scrolls to the k-th step
-          const shared = SECTIONS.filter((x) => x.posts?.includes(section.posts![0]));
+          const shared = SECTIONS.filter((x) =>
+            x.posts?.includes(section.posts![0]),
+          );
           const k = Math.max(0, shared.indexOf(section));
           const frac = range.steps > 1 ? Math.min(1, k / (range.steps - 1)) : 0;
           top = range.start + frac * (range.end - range.start);
         } else {
-          top = target.getBoundingClientRect().top + f.win.scrollY - TOP_BAR - 4;
+          top =
+            target.getBoundingClientRect().top + f.win.scrollY - TOP_BAR - 4;
         }
       }
       // Already there (e.g. moving between next steps on the same post)
@@ -138,7 +159,9 @@ export function Presentation() {
 
   const panelItems = useCallback(() => {
     const p = panelRef.current;
-    return p ? Array.from(p.querySelectorAll<HTMLElement>("[data-section-id]")) : [];
+    return p
+      ? Array.from(p.querySelectorAll<HTMLElement>("[data-section-id]"))
+      : [];
   }, []);
 
   const scrollPanelTo = useCallback(
@@ -158,7 +181,8 @@ export function Presentation() {
     if (!p) return undefined;
     const probe = p.scrollTop + p.clientHeight / 2;
     let id: string | undefined;
-    for (const el of panelItems()) if (el.offsetTop <= probe) id = el.dataset.sectionId;
+    for (const el of panelItems())
+      if (el.offsetTop <= probe) id = el.dataset.sectionId;
     return id;
   }, [panelItems]);
 
@@ -187,7 +211,9 @@ export function Presentation() {
       if (section.page !== pageRef.current) {
         // Tell the feed to change page too
         const win = frameRef.current?.contentWindow;
-        win?.dispatchEvent(new CustomEvent("feed:set-page", { detail: section.page }));
+        win?.dispatchEvent(
+          new CustomEvent("feed:set-page", { detail: section.page }),
+        );
         showPage(section.page, id, false);
         return;
       }
@@ -221,7 +247,8 @@ export function Presentation() {
     let frames = 0;
     const tick = () => {
       const doc = frameRef.current?.contentDocument;
-      const feedReady = pending.feedDone || doc?.documentElement.dataset.page === section.page;
+      const feedReady =
+        pending.feedDone || doc?.documentElement.dataset.page === section.page;
       // Give up waiting on the feed after about a second
       if (!feedReady && frames++ < 60) {
         raf = requestAnimationFrame(tick);
@@ -239,7 +266,8 @@ export function Presentation() {
   const step = useCallback(
     (dir: 1 | -1) => {
       const i = SECTIONS.findIndex((s) => s.id === currentRef.current);
-      const next = SECTIONS[Math.min(SECTIONS.length - 1, Math.max(0, i + dir))];
+      const next =
+        SECTIONS[Math.min(SECTIONS.length - 1, Math.max(0, i + dir))];
       goTo(next.id);
     },
     [goTo],
@@ -270,9 +298,12 @@ export function Presentation() {
       if (e.ctrlKey || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return; // pinch zoom / sideways
       const dir = e.deltaY > 0 ? 1 : -1;
       // A section taller than the panel scrolls normally until its edge
-      const el = panelItems().find((x) => x.dataset.sectionId === currentRef.current);
+      const el = panelItems().find(
+        (x) => x.dataset.sectionId === currentRef.current,
+      );
       if (el) {
-        const atEnd = p.scrollTop + p.clientHeight >= el.offsetTop + el.offsetHeight - 2;
+        const atEnd =
+          p.scrollTop + p.clientHeight >= el.offsetTop + el.offsetHeight - 2;
         const atStart = p.scrollTop <= el.offsetTop + 2;
         if ((dir > 0 && !atEnd) || (dir < 0 && !atStart)) return;
       }
@@ -311,11 +342,18 @@ export function Presentation() {
       let best: { id: string; el: HTMLElement; dist: number } | null = null;
       articles(f.doc).forEach((el) => {
         const r = el.getBoundingClientRect();
-        const dist = r.top <= mid && r.bottom >= mid ? 0 : Math.min(Math.abs(r.top - mid), Math.abs(r.bottom - mid));
+        const dist =
+          r.top <= mid && r.bottom >= mid
+            ? 0
+            : Math.min(Math.abs(r.top - mid), Math.abs(r.bottom - mid));
         const id = postIdOf(el);
         if (id && (!best || dist < best.dist)) best = { id, el, dist };
       });
-      const found = best as { id: string; el: HTMLElement; dist: number } | null;
+      const found = best as {
+        id: string;
+        el: HTMLElement;
+        dist: number;
+      } | null;
       if (!found) return;
       const shared = SECTIONS.filter((x) => x.posts?.includes(found.id));
       const range = stepsRange(found.el);
@@ -324,12 +362,17 @@ export function Presentation() {
         const span = range.end - range.start;
         const frac = span > 0 ? (f.win.scrollY - range.start) / span : 0;
         // Equal share of the scroll for each step
-        const k = Math.min(range.steps - 1, Math.floor(Math.max(0, frac) * range.steps));
+        const k = Math.min(
+          range.steps - 1,
+          Math.floor(Math.max(0, frac) * range.steps),
+        );
         target = shared[Math.min(k, shared.length - 1)];
       } else {
         // Stay put if the current section already covers this post
         const current = byId.get(currentRef.current);
-        target = current?.posts?.includes(found.id) ? current : sectionForPost(found.id);
+        target = current?.posts?.includes(found.id)
+          ? current
+          : sectionForPost(found.id);
       }
     }
     if (target && target.id !== currentRef.current) goTo(target.id, "feed");
@@ -339,10 +382,26 @@ export function Presentation() {
 
   const onKey = useCallback(
     (e: KeyboardEvent) => {
+      // The Lightbox is open: Escape closes it, other keys do nothing
+      if (zoomRef.current) {
+        if (e.key === "Escape") setZoom(null);
+        return;
+      }
       const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      if (
+        t &&
+        (t.tagName === "INPUT" ||
+          t.tagName === "TEXTAREA" ||
+          t.isContentEditable)
+      )
+        return;
       // Leave keys alone while a sheet or popup is open in the feed
-      if (frame()?.doc.querySelector("dialog[open], [role='dialog'], [role='alertdialog']")) return;
+      if (
+        frame()?.doc.querySelector(
+          "dialog[open], [role='dialog'], [role='alertdialog']",
+        )
+      )
+        return;
       if (["ArrowDown", "ArrowRight", "PageDown"].includes(e.key)) {
         e.preventDefault();
         step(1);
@@ -408,8 +467,12 @@ export function Presentation() {
       showPage(next, firstSection(next).id, true);
     };
 
+    // A zoomable photo was clicked in the feed
+    const onZoom = (e: Event) => setZoom((e as CustomEvent<ZoomImage>).detail);
+
     win.addEventListener("scroll", onScroll, { passive: true });
     win.addEventListener("feed:page", onFeedPage);
+    win.addEventListener("feed:zoom", onZoom);
     doc.addEventListener("click", onClick);
     doc.addEventListener("keydown", onKey);
     return () => {
@@ -417,6 +480,7 @@ export function Presentation() {
       style.remove();
       win.removeEventListener("scroll", onScroll);
       win.removeEventListener("feed:page", onFeedPage);
+      win.removeEventListener("feed:zoom", onZoom);
       doc.removeEventListener("click", onClick);
       doc.removeEventListener("keydown", onKey);
     };
@@ -458,11 +522,19 @@ export function Presentation() {
       <section className="relative flex min-h-0 flex-col border-r border-[#efefef] bg-white py-8 pl-16 pr-14 [@media(max-height:800px)]:py-5 max-[900px]:border-r-0 max-[900px]:px-6">
         <header className="mb-4 flex items-center gap-3 [@media(max-height:800px)]:mb-2">
           <Ring size={40}>
-            <Image src={TEACUP} width={36} height={36} alt="" className="h-full w-full rounded-full object-cover" />
+            <Image
+              src={TEACUP}
+              width={36}
+              height={36}
+              alt=""
+              className="h-full w-full rounded-full object-cover"
+            />
           </Ring>
           <div className="leading-tight">
             <div className="text-[15px] font-semibold">team_tea_time</div>
-            <div className="text-[13px] text-[#737373]">UCRE · AI Labeling · Tea Time</div>
+            <div className="text-[13px] text-[#737373]">
+              UCRE · AI Labeling · Tea Time
+            </div>
           </div>
         </header>
 
@@ -482,16 +554,23 @@ export function Presentation() {
               className="min-h-full snap-start snap-always pb-6 pr-2 pt-2"
             >
               {s.kind === "intro" && <IntroView section={s} />}
-              {(s.kind === "label" || s.kind === "info") && <PostView section={s} />}
+              {(s.kind === "label" || s.kind === "info") && (
+                <PostView section={s} />
+              )}
               {s.kind === "future" && <StoryView section={s} />}
             </div>
           ))}
         </div>
 
-        <ProgressRail page={page} currentId={currentId} onPick={(id) => goTo(id)} />
+        <ProgressRail
+          page={page}
+          currentId={currentId}
+          onPick={(id) => goTo(id)}
+        />
 
         <footer className="mt-4 text-[13px] text-[#737373]">
-          Scroll either side or use <Kbd>↑</Kbd> <Kbd>↓</Kbd> · Switch pages with the phone&apos;s bottom bar
+          Scroll either side or use <Kbd>↑</Kbd> <Kbd>↓</Kbd> · Switch pages
+          with the phone&apos;s bottom bar
         </footer>
       </section>
 
@@ -518,6 +597,119 @@ export function Presentation() {
           </div>
         </div>
       </section>
+
+      {zoom && <Lightbox image={zoom} onClose={() => setZoom(null)} />}
+    </div>
+  );
+}
+
+/* -------------------------------- Lightbox -------------------------------- */
+
+type ZoomImage = { src: string; width: number; height: number; alt: string };
+
+// A photo from the feed, full size over the whole page. Click the photo to
+// zoom in on that spot (drag or scroll to move around), click again to zoom
+// out. Click outside it, the X, or press Escape to close.
+function Lightbox({
+  image,
+  onClose,
+}: {
+  image: ZoomImage;
+  onClose: () => void;
+}) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  // Where the photo was clicked, as fractions of its size, while zoomed in
+  const [zoomed, setZoomed] = useState<{ fx: number; fy: number } | null>(null);
+  const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+
+  // Zoomed in: bring the clicked spot to the middle of the screen
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    if (!box || !zoomed) return;
+    box.scrollLeft = zoomed.fx * box.scrollWidth - box.clientWidth / 2;
+    box.scrollTop = zoomed.fy * box.scrollHeight - box.clientHeight / 2;
+  }, [zoomed]);
+
+  const onImageClick = (e: React.MouseEvent<HTMLImageElement>) => {
+    if (drag.current?.moved) return; // the end of a drag, not a click
+    if (zoomed) return setZoomed(null);
+    const r = e.currentTarget.getBoundingClientRect();
+    setZoomed({
+      fx: (e.clientX - r.left) / r.width,
+      fy: (e.clientY - r.top) / r.height,
+    });
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={image.alt}
+      className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm"
+    >
+      <div
+        ref={boxRef}
+        className={`absolute inset-0 overflow-auto overscroll-contain ${zoomed ? "cursor-grab active:cursor-grabbing" : ""}`}
+        onPointerDown={(e) => {
+          drag.current = { x: e.clientX, y: e.clientY, moved: false };
+        }}
+        onPointerMove={(e) => {
+          const d = drag.current;
+          if (!zoomed || !d || e.buttons !== 1) return;
+          const dx = e.clientX - d.x;
+          const dy = e.clientY - d.y;
+          if (Math.abs(dx) + Math.abs(dy) > 4) d.moved = true;
+          boxRef.current?.scrollBy(-dx, -dy);
+          d.x = e.clientX;
+          d.y = e.clientY;
+        }}
+      >
+        <div
+          className={`flex min-h-full items-center justify-center ${zoomed ? "w-max p-10" : "min-w-full p-16"}`}
+          onClick={(e) =>
+            e.target === e.currentTarget && !drag.current?.moved && onClose()
+          }
+        >
+          <Image
+            src={image.src}
+            width={image.width}
+            height={image.height}
+            alt={image.alt}
+            unoptimized
+            draggable={false}
+            onClick={onImageClick}
+            className={`select-none rounded-lg shadow-2xl ${zoomed ? "max-w-none cursor-zoom-out" : "h-auto max-h-[calc(100dvh-8rem)] w-auto max-w-full cursor-zoom-in"}`}
+            style={zoomed ? { width: "220vw", height: "auto" } : undefined}
+          />
+        </div>
+      </div>
+
+      <button
+        type="button"
+        autoFocus
+        onClick={onClose}
+        aria-label="Close"
+        className="absolute right-5 top-5 flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25"
+      >
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+        >
+          <path d="M6 6l12 12M18 6L6 18" />
+        </svg>
+      </button>
+
+      <p className="pointer-events-none absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full bg-black/60 px-4 py-1.5 text-[13px] text-white/85">
+        {zoomed
+          ? "Drag to move around · Click to zoom out"
+          : "Click to zoom in"}{" "}
+        · Esc to close
+      </p>
     </div>
   );
 }
@@ -582,7 +774,10 @@ function PostView({ section }: { section: Section }) {
       {section.lede && <Lede>{section.lede}</Lede>}
 
       {section.recommendation && (
-        <div className="mb-4 rounded-2xl p-[1.5px]" style={{ background: IG_GRADIENT }}>
+        <div
+          className="mb-4 rounded-2xl p-[1.5px]"
+          style={{ background: IG_GRADIENT }}
+        >
           <div className="rounded-[15px] bg-white px-5 py-4">
             <div
               className="mb-1 inline-block bg-clip-text text-xs font-bold uppercase tracking-[0.1em] text-transparent"
@@ -631,11 +826,16 @@ function StoryView({ section }: { section: Section }) {
       {section.blocks && (
         <div className="grid grid-cols-2 gap-3 max-[1100px]:grid-cols-1">
           {section.blocks.map((b, i) => (
-            <div key={i} className="rounded-2xl bg-white/15 px-5 py-4 backdrop-blur-sm">
+            <div
+              key={i}
+              className="rounded-2xl bg-white/15 px-5 py-4 backdrop-blur-sm"
+            >
               <h3 className="mb-1.5 text-xs font-bold uppercase tracking-[0.1em] text-white/75">
                 {b.title}
               </h3>
-              <p className="text-[clamp(13px,min(1.1vw,2.1vh),16px)] leading-snug">{b.body}</p>
+              <p className="text-[clamp(13px,min(1.1vw,2.1vh),16px)] leading-snug">
+                {b.body}
+              </p>
             </div>
           ))}
         </div>
@@ -687,7 +887,9 @@ function Blocks({ blocks }: { blocks?: Section["blocks"] }) {
               ))}
             </ul>
           ) : (
-            <p className="text-[clamp(13px,min(1.1vw,2.1vh),16px)] leading-snug">{b.body}</p>
+            <p className="text-[clamp(13px,min(1.1vw,2.1vh),16px)] leading-snug">
+              {b.body}
+            </p>
           )}
         </div>
       ))}
@@ -739,7 +941,8 @@ function ProgressRail({
     >
       {sections.map((s, i) => {
         const filled = i <= currentIndex;
-        const firstFuture = s.kind === "future" && sections[i - 1]?.kind !== "future";
+        const firstFuture =
+          s.kind === "future" && sections[i - 1]?.kind !== "future";
         return (
           <button
             key={s.id}

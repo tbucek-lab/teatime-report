@@ -50,6 +50,8 @@ export type Post = {
   comments: Comment[];
   // Shown in place of the real number of comments.
   commentCount?: number;
+  // Clicking the photo opens it full size over the whole presentation.
+  zoomable?: boolean;
   // Makes the share button work for this post: it opens a confirmation
   // popup first, and a "Click here" hint points at the button.
   shareConfirm?: { title: string; body: string };
@@ -87,8 +89,11 @@ export const SUGGESTIONS = [
 //             deep blue design instead.
 //   caption – replaces the caption taken from its section. Links in a
 //             caption are clickable.
+//   zoomable – clicking the photo opens it full size
+//   likes   – the post's like count (0 if left out)
 const INFO_POSTS: Record<string, Partial<PostInput>> = {
   "problem-statement": {
+    likes: 1247,
     image: {
       src: "/posts/problem-statement.png",
       width: 1080,
@@ -97,6 +102,7 @@ const INFO_POSTS: Record<string, Partial<PostInput>> = {
     },
   },
   "method-1": {
+    likes: 892,
     caption:
       "Find a link to our interactive Instagram prototype here: https://insta-gram-two.vercel.app/",
     image: {
@@ -105,6 +111,18 @@ const INFO_POSTS: Record<string, Partial<PostInput>> = {
       height: 1380,
       alt: "Screenshots of the mock Instagram feed used in the study, tilted at an angle: a rooftop portrait labeled Made with AI, a bowl of udon, and a giant koi fish in the sky over a Tokyo street.",
     },
+  },
+  "method-2": {
+    likes: 563,
+    caption:
+      "This is the affinity diagram created from our contextual research. Click on the image to get a closer look.",
+    image: {
+      src: "/posts/affinity-diagram.png",
+      width: 1242,
+      height: 930,
+      alt: "Our affinity diagram on a whiteboard wall: rows of white interpretation notes grouped under blue, yellow, pink and green sticky-note headings, joined by hand-drawn lines.",
+    },
+    zoomable: true,
   },
 };
 

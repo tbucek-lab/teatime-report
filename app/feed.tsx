@@ -32,6 +32,8 @@ const COMMENTS_ACTIVE = false;
 // around it follows along through two window events:
 //   "feed:page"     – sent here when the bottom bar changes the page
 //   "feed:set-page" – received from the presentation to change the page
+//   "feed:zoom"     – sent here when a zoomable photo is clicked; the
+//                     presentation shows it full size
 export function Feed() {
   const [page, setPage] = useState<PageId>("home");
 
@@ -61,7 +63,7 @@ export function Feed() {
   return (
     <div className="min-h-full bg-surface text-foreground text-sm">
       <SideNav />
-      <MobileTopBar page={page} />
+      <MobileTopBar />
 
       <div className="md:pl-[72px] lg:pl-[244px]">
         <div className="mx-auto flex max-w-[1015px] justify-center gap-16 px-0 pb-16 pt-14 sm:px-4 md:pb-8 md:pt-8">
@@ -160,8 +162,11 @@ function PostCard({ post, eager }: { post: Post; eager?: boolean }) {
       </header>
 
       <div
-        className="relative w-full select-none overflow-hidden bg-placeholder sm:rounded"
+        className={`relative w-full select-none overflow-hidden bg-placeholder sm:rounded ${post.zoomable ? "cursor-zoom-in" : ""}`}
         onDoubleClick={likeFromMedia}
+        onClick={
+          post.zoomable && post.image ? () => openZoom(post.image!) : undefined
+        }
       >
         {post.labelDesign ? (
           <LabelDesign design={post.labelDesign} />
@@ -1377,42 +1382,21 @@ function NavRow({
   );
 }
 
-// The top bar changes with the page, like Instagram's: the logo on Home, a
-// search field on Search, and the handle on Profile.
-function MobileTopBar({ page }: { page: PageId }) {
+// The same Instagram bar on every page
+function MobileTopBar() {
   return (
     <header className="fixed inset-x-0 top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-line bg-surface px-4 md:hidden">
-      {page === "home" && (
-        <>
-          <span className="text-2xl font-semibold italic tracking-tight">
-            Instagram
-          </span>
-          <div className="flex items-center gap-1">
-            <IconButton label="Notifications">
-              <HeartIcon />
-            </IconButton>
-            <IconButton label="Messages">
-              <MessagesIcon />
-            </IconButton>
-          </div>
-        </>
-      )}
-      {page === "methods" && (
-        <div className="flex h-9 flex-1 items-center gap-2 rounded-lg bg-placeholder px-3 text-muted">
-          <SearchIcon />
-          <span>Research methods</span>
-        </div>
-      )}
-      {page === "insights" && (
-        <>
-          <span className="text-xl font-bold tracking-tight">
-            team_tea_time
-          </span>
-          <IconButton label="Menu">
-            <MenuIcon />
-          </IconButton>
-        </>
-      )}
+      <span className="text-2xl font-semibold italic tracking-tight">
+        Instagram
+      </span>
+      <div className="flex items-center gap-1">
+        <IconButton label="Notifications">
+          <HeartIcon />
+        </IconButton>
+        <IconButton label="Messages">
+          <MessagesIcon />
+        </IconButton>
+      </div>
     </header>
   );
 }
@@ -1713,4 +1697,14 @@ function Caption({ text }: { text: string }) {
       part
     ),
   );
+}
+
+// Asks the presentation to show a photo full size. On its own (not inside
+// the presentation) the feed opens the photo in a new tab instead.
+function openZoom(image: NonNullable<Post["image"]>) {
+  if (window.parent === window) {
+    window.open(image.src, "_blank", "noopener");
+    return;
+  }
+  window.dispatchEvent(new CustomEvent("feed:zoom", { detail: image }));
 }
