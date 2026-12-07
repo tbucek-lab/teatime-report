@@ -48,7 +48,7 @@ export type Section = {
 
 type SectionInput = Omit<Section, "page">;
 
-// ---- Home: problem statement and research questions (dummy text) ----
+// ---- Home: problem statement and research questions (one stop) ----
 const HOME: SectionInput[] = [
   {
     id: "problem",
@@ -57,33 +57,18 @@ const HOME: SectionInput[] = [
     title: "The Hidden Burden of Spotting AI on Instagram",
     // Core overview. Also the post's caption in the phone.
     lede: "As AI-generated images become indistinguishable from real photography, Instagram places the burden of verification entirely on the user during fast-paced, everyday scrolling. Existing AI labels are easily overlooked or too generic, leaving users guessing what is real and risking accidental engagement with, or sharing of, misleading content.",
-    posts: ["problem-statement"],
-  },
-  {
-    id: "questions",
-    kind: "info",
-    tag: "Research questions",
-    title: "Key Research Questions",
-    // No intro paragraph; the post's caption falls back to the title.
-    lede: "",
     blocks: [
       {
-        title: "Recognition",
-        body: "What visual and contextual cues actually make users suspicious of AI?",
-        wide: true,
-      },
-      {
-        title: "Verification",
-        body: "What steps do users take to investigate, and when do they give up?",
-        wide: true,
-      },
-      {
-        title: "Impact",
-        body: "How does discovering AI change how users trust, like, and share a post?",
+        title: "Key Research Questions",
+        list: [
+          "Recognition: What visual and contextual cues actually make users suspicious of AI?",
+          "Verification: What steps do users take to investigate, and when do they give up?",
+          "Impact: How does discovering AI change how users trust, like, and share a post?",
+        ],
         wide: true,
       },
     ],
-    posts: ["research-questions"],
+    posts: ["problem-statement"],
   },
 ];
 
@@ -131,64 +116,40 @@ const METHODS: SectionInput[] = [
     posts: ["method-1"],
   },
   {
+    // All five methods in one stop
     id: "method-2",
     kind: "info",
-    tag: "Method 1 · Think-aloud",
-    title: "Watch them scroll",
-    lede: "Participants scrolled a mock Instagram feed we built, mixing real and AI images, some of them labeled, and said what they were thinking out loud. At the end, we revealed which images were AI.",
-    posts: ["method-2"],
-  },
-  {
-    id: "method-3",
-    kind: "info",
-    tag: "Method 2 · Directed storytelling",
-    title: "Hear their stories",
-    lede: "Participants walked us through a real time they suspected something was AI: what tipped them off, whether they checked, and how it made them feel.",
-    blocks: [
-      {
-        title: "Together",
-        body: "These two methods showed the gap between what people say they do to verify images and what they actually do while scrolling.",
-        wide: true,
-      },
-    ],
-    posts: ["method-3"],
-  },
-  {
-    id: "method-4",
-    kind: "info",
-    tag: "Method 3 · Interpretation notes",
-    title: "Capture everything",
-    lede: "We turned each session into about 20 notes, roughly 200 in total.",
-    posts: ["method-4"],
-  },
-  {
-    id: "method-5",
-    kind: "info",
-    tag: "Method 4 · Affinity diagram",
-    title: "Find the patterns",
-    lede: "As a team, we put all ~200 notes on a wall, grouped them by similarity, named each cluster, and combined the clusters into larger themes. This moved us past individual stories to what held true across participants.",
-    posts: ["method-5"],
-  },
-  {
-    id: "method-6",
-    kind: "info",
-    tag: "Method 5 · Synthesis models",
-    title: "Model the experience",
+    tag: "Research methods · Our process",
+    title: "Our Research Process",
     // No intro paragraph; the post's caption falls back to the title.
     lede: "",
     blocks: [
       {
-        title: "User Flow",
-        body: "How people move from seeing a post to investigating, engaging, or scrolling past.",
-        wide: true,
+        title: "1 · Watch them scroll (Think-aloud)",
+        body: "Participants scrolled a mock Instagram feed we built, mixing real and AI images, some of them labeled, and said what they were thinking out loud. At the end, we revealed which images were AI.",
       },
       {
-        title: "Dual-Spectrum Convergence Model",
-        body: "People only care about AI when the topic matters and they can't tell it's AI.",
+        title: "2 · Hear their stories (Directed storytelling)",
+        body: "Participants walked us through a real time they suspected something was AI: what tipped them off, whether they checked, and how it made them feel. Together, these showed the gap between what people say they do to verify images and what they actually do while scrolling.",
+      },
+      {
+        title: "3 · Capture everything (Interpretation notes)",
+        body: "We turned each session into about 20 notes, roughly 200 in total.",
+      },
+      {
+        title: "4 · Find the patterns (Affinity diagram)",
+        body: "As a team, we put all ~200 notes on a wall, grouped them by similarity, named each cluster, and combined the clusters into larger themes. This moved us past individual stories to what held true across participants.",
+      },
+      {
+        title: "5 · Model the experience (Synthesis models)",
+        list: [
+          "User Flow: how people move from seeing a post to investigating, engaging, or scrolling past.",
+          "Dual-Spectrum Convergence Model: people only care about AI when the topic matters and they can't tell it's AI.",
+        ],
         wide: true,
       },
     ],
-    posts: ["method-6"],
+    posts: ["method-2"],
   },
 ];
 
